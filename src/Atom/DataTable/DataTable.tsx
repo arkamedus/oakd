@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import "./DataTable.css";
 import Col from "../../Layout/Column/Column";
 import HorizontalScroll from "../HorizontalScroll/HorizontalScroll";
 import Row from "../../Layout/Row/Row";
@@ -73,6 +74,7 @@ const TableCol = ({
 };
 
 export default function DataTable<T>({
+  fill = false,
   columns,
   rows,
   getRowId,
@@ -169,7 +171,7 @@ export default function DataTable<T>({
   }, [maxPage, onPageChange, page, requestedPage]);
 
   return (
-    <Space className={className} direction="vertical" gap wide>
+    <Space className={["oakd-data-table", className].filter(Boolean).join(" ")} direction="vertical" gap wide fill={fill} noWrap>
       {title || actions ? (
         <Row gap wide>
           <Col xs={24} md={12}>
@@ -257,12 +259,12 @@ export default function DataTable<T>({
       ) : null}
 
       {loading ? (
-        <Card pad wide variant="ghost" role="status">
+        <Card pad wide variant="ghost" role="status" className="oakd-data-table__body">
           {loadingContent}
         </Card>
       ) : displayedRows.length ? (
-        <Space direction="vertical" gap wide>
-          <Card pad wide variant="ghost">
+        <Space direction="vertical" gap wide noWrap className="oakd-data-table__body">
+          <Card pad wide variant="ghost" className="oakd-data-table__header">
             <Row gap wide>
               {visibleColumns.map((column) => (
                 <TableCol key={column.id} {...column}>
@@ -278,7 +280,7 @@ export default function DataTable<T>({
               ))}
             </Row>
           </Card>
-          <ActionList>
+          <ActionList className="oakd-data-table__rows">
             {displayedRows.map((row, pageIndex) => {
               const absoluteIndex =
                 (activePage - 1) * activePageSize + pageIndex;
@@ -326,7 +328,7 @@ export default function DataTable<T>({
           </ActionList>
         </Space>
       ) : (
-        <Card pad wide variant="ghost">
+        <Card pad wide variant="ghost" className="oakd-data-table__body">
           {empty ?? (
             <Space direction="vertical" gap wide>
               <Paragraph>

@@ -30,7 +30,8 @@
 	width: max-content;
 	max-width: calc(100vw - (var(--oakd-leading) * 2));
 	max-height: calc(100vh - (var(--oakd-leading) * 2));
-	overflow: auto;
+	overflow: hidden;
+	flex-direction: column;
 	overscroll-behavior: contain;
 }
 
@@ -61,7 +62,7 @@
 
 /* When the dropdown is active, show it */
 .oakd-select__dropdown.oakd.card.active {
-	display: block;
+	display: flex;
 }
 
 /* When fixed mode is active */
@@ -69,6 +70,10 @@
 	position: fixed;
 	min-width: var(--oakd-dropdown-fixed-width, max-content);
 	margin-top: 0;
+	max-height: var(
+		--oakd-dropdown-available-height,
+		calc(100vh - var(--oakd-viewport-inset))
+	);
 }
 
 .oakd-select__dropdown--fixed.oakd-select__dropdown--bottom-left {
@@ -76,10 +81,6 @@
 	right: auto;
 	bottom: auto;
 	left: var(--oakd-dropdown-fixed-left, auto);
-	max-height: var(
-		--oakd-dropdown-available-height,
-		calc(100vh - var(--oakd-viewport-inset))
-	);
 }
 
 .oakd-select__dropdown--fixed.oakd-select__dropdown--bottom-right {
@@ -87,10 +88,6 @@
 	right: var(--oakd-dropdown-fixed-right, auto);
 	bottom: auto;
 	left: auto;
-	max-height: var(
-		--oakd-dropdown-available-height,
-		calc(100vh - var(--oakd-viewport-inset))
-	);
 }
 
 .oakd-select__dropdown--fixed.oakd-select__dropdown--top-left {
@@ -98,10 +95,6 @@
 	right: auto;
 	bottom: var(--oakd-dropdown-fixed-bottom, auto);
 	left: var(--oakd-dropdown-fixed-left, auto);
-	max-height: var(
-		--oakd-dropdown-available-height,
-		calc(100vh - var(--oakd-viewport-inset))
-	);
 }
 
 .oakd-select__dropdown--fixed.oakd-select__dropdown--top-right {
@@ -109,10 +102,6 @@
 	right: var(--oakd-dropdown-fixed-right, auto);
 	bottom: var(--oakd-dropdown-fixed-bottom, auto);
 	left: auto;
-	max-height: var(
-		--oakd-dropdown-available-height,
-		calc(100vh - var(--oakd-viewport-inset))
-	);
 }
 
 .oakd-select__dropdown--fixed.wide,
@@ -138,4 +127,12 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.oakd-select__search {
+	flex: 0 0 auto;
+}
+
+.oakd-select__options {
+	overscroll-behavior: contain;
 }

@@ -160,3 +160,15 @@ it("routes native attributes to the color trigger and hex input", () => {
   fireEvent.change(input, { target: { value: "abc" } });
   expect(change).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  [{ r: 1, g: 1, b: 1 }, "var(--oakd-contrast-dark)"],
+  [{ r: 0, g: 0, b: 0 }, "var(--oakd-contrast-light)"],
+] as const)("keeps swatch contrast independent of inverted theme colors for %o", (value, expected) => {
+  render(<ColorField value={value} onChange={jest.fn()} style={{
+    "--oakd-black": "#f5f5f5",
+    "--oakd-white": "#1a1a1a",
+  } as React.CSSProperties} />);
+  const trigger = screen.getByRole("button", { name: colorToHex(value).toUpperCase() });
+  expect(trigger.parentElement?.style.getPropertyValue("--oakd-color-field-contrast")).toBe(expected);
+});

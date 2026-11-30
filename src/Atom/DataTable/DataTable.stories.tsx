@@ -1,6 +1,9 @@
 import React, { useState } from "react";
 import { Meta, StoryObj } from "@storybook/react";
 import Button from "../Button/Button";
+import Page from "../../Layout/Page/Page";
+import Content from "../../Layout/Content/Content";
+import Card from "../Card/Card";
 import Paragraph from "../Paragraph/Paragraph";
 import Pill from "../Pill/Pill";
 import DataTable from "./DataTable";
@@ -216,6 +219,30 @@ export const Default: Story = {
     onRowActivate: () => undefined,
     rowAriaLabel: (row) => `Open ${row.release}`,
   },
+};
+
+export const Fill: Story = {
+  parameters: { layout: "fullscreen" },
+  render: () => (
+    <Page fixed>
+      <Content fill pad>
+        <Card fill pad>
+          <DataTable
+            fill
+            title="Releases"
+            columns={sortableColumns}
+            rows={Array.from({ length: 120 }, (_, index) => ({
+              ...rows[index % rows.length],
+              id: index + 1,
+            }))}
+            getRowId={(row) => row.id}
+            defaultPageSize={50}
+            pageSizeOptions={[25, 50, 100]}
+          />
+        </Card>
+      </Content>
+    </Page>
+  ),
 };
 
 export const ServerPagination: Story = {

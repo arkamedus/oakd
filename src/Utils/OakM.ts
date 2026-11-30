@@ -41,6 +41,9 @@ export interface OakMMeshData {
 	materials: Float32Array;
 	indices: Uint16Array | Uint32Array;
 	modelMatrix?: Float32Array | number[];
+	/** Dynamic streams reuse GPU capacity. After refilling retained typed arrays,
+	 * submit a new mesh object so renderers can distinguish the update from a
+	 * camera-only frame. Keep the index array when topology is stable. */
 	usage?: "static" | "dynamic";
 }
 
@@ -432,16 +435,26 @@ export const oakMToMeshData = (
 	document: OakMDocument,
 	options?: OakMMeshBuildOptions,
 ): OakMMeshData => {
-	const positions: number[] = [];
-	const normals: number[] = [];
-	const colors: number[] = [];
-	const materials: number[] = [];
-	const indices: number[] = [];
+	const templates = new Map<OakMPrimitiveType, Triangle[]>();
+	let vertexCount = 0;
+	for (const primitive of document.primitives) {
+		let triangles = templates.get(primitive.type);
+		if (!triangles) {
+			triangles = primitiveTriangles(primitive.type, options);
+			templates.set(primitive.type, triangles);
+		}
+		vertexCount += triangles.length * 3;
+	}
+	const positions = new Float32Array(vertexCount * 3);
+	const normals = new Float32Array(vertexCount * 3);
+	const colors = new Float32Array(vertexCount * 4);
+	const materials = new Float32Array(vertexCount);
+	const indices = vertexCount > 65536 ? new Uint32Array(vertexCount) : new Uint16Array(vertexCount);
 
 	let vertexIndex = 0;
 	for (const primitive of document.primitives) {
 		const rotation = primitiveQuat(primitive);
-		const triangles = primitiveTriangles(primitive.type, options);
+		const triangles = templates.get(primitive.type)!;
 		for (const triangle of triangles) {
 			const transformed = {
 				a: transformPoint(triangle.a, primitive, rotation),
@@ -450,13 +463,9 @@ export const oakMToMeshData = (
 			};
 			const normal = triNormal(transformed);
 			const color = primitive.color || DEFAULT_COLOR;
-			const vertexPairs: Array<[Vec3, Vec3]> = [
-				[triangle.a, transformed.a],
-				[triangle.b, transformed.b],
-				[triangle.c, transformed.c],
-			];
-
-			for (const [localVertex, worldVertex] of vertexPairs) {
+			for (let vertex = 0; vertex < 3; vertex++) {
+				const localVertex = vertex === 0 ? triangle.a : vertex === 1 ? triangle.b : triangle.c;
+				const worldVertex = vertex === 0 ? transformed.a : vertex === 1 ? transformed.b : transformed.c;
 				const localNormal =
 					triangle.surface === "smooth"
 						? smoothLocalNormal(primitive.type, localVertex, triangle)
@@ -465,21 +474,28 @@ export const oakMToMeshData = (
 					triangle.surface === "smooth"
 						? transformNormal(localNormal, primitive, rotation)
 						: normal;
-				positions.push(worldVertex.x, worldVertex.y, worldVertex.z);
-				normals.push(vertexNormal.x, vertexNormal.y, vertexNormal.z);
-				colors.push(color.r, color.g, color.b, color.a);
-				materials.push(primitive.material);
-				indices.push(vertexIndex);
+				positions[vertexIndex * 3] = worldVertex.x;
+				positions[vertexIndex * 3 + 1] = worldVertex.y;
+				positions[vertexIndex * 3 + 2] = worldVertex.z;
+				normals[vertexIndex * 3] = vertexNormal.x;
+				normals[vertexIndex * 3 + 1] = vertexNormal.y;
+				normals[vertexIndex * 3 + 2] = vertexNormal.z;
+				colors[vertexIndex * 4] = color.r;
+				colors[vertexIndex * 4 + 1] = color.g;
+				colors[vertexIndex * 4 + 2] = color.b;
+				colors[vertexIndex * 4 + 3] = color.a;
+				materials[vertexIndex] = primitive.material;
+				indices[vertexIndex] = vertexIndex;
 				vertexIndex += 1;
 			}
 		}
 	}
 
 	return {
-		positions: new Float32Array(positions),
-		normals: new Float32Array(normals),
-		colors: new Float32Array(colors),
-		materials: new Float32Array(materials),
-		indices: new Uint16Array(indices),
+		positions,
+		normals,
+		colors,
+		materials,
+		indices,
 	};
 };

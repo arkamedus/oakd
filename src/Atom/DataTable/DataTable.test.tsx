@@ -3,6 +3,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import Paragraph from "../Paragraph/Paragraph";
 import DataTable from "./DataTable";
+import Content from "../../Layout/Content/Content";
+import Card from "../Card/Card";
 
 const columns = [
   {
@@ -101,4 +103,24 @@ it("renders loading and empty cards", () => {
     />,
   );
   expect(screen.getByText("No results")).toBeInTheDocument();
+});
+
+it("opts into fill with only the row list inside the scrolling region", () => {
+  const { container, rerender } = render(
+    <Content fill><Card fill>
+      <DataTable fill columns={columns}
+        rows={[{ id: 1, name: "Alpha" }, { id: 2, name: "Beta" }]}
+        getRowId={(row) => row.id} defaultPageSize={1} pageSizeOptions={[1]} />
+    </Card></Content>,
+  );
+  expect(container.querySelector(".oakd-data-table")).toHaveClass("fill", "nowrap");
+  const list = screen.getByRole("list");
+  expect(list).toHaveClass("oakd-data-table__rows");
+  expect(list).toContainElement(screen.getByText("Alpha"));
+  expect(list).not.toContainElement(container.querySelector(".oakd-data-table__header"));
+  expect(list).not.toContainElement(screen.getByRole("button", { name: "2" }));
+  fireEvent.click(screen.getByRole("button", { name: "2" }));
+  expect(list).toContainElement(screen.getByText("Beta"));
+  rerender(<DataTable columns={columns} rows={[]} getRowId={(row) => row.id} />);
+  expect(container.querySelector(".oakd-data-table")).not.toHaveClass("fill");
 });

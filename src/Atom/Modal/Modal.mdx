@@ -7,7 +7,13 @@ import meta from "./Modal.stories";
 
 The `Modal` component presents a blocking task in a dialog overlay. It exposes
 `role="dialog"` and `aria-modal="true"`, supports overlay dismissal, and
-includes a labeled close button by default.
+includes a labeled close button by default. Set `showCloseButton={false}` to hide
+the button while retaining Escape and overlay dismissal. Without a title or header,
+this also removes the header and its divider. `dismissible={false}` disables all
+three dismissal controls.
+
+Opening does not automatically focus a control. Supply `initialFocusRef` to opt in.
+Tab and Shift+Tab enter and stay within the dialog; closing restores the prior focus.
 
 <Primary />
 <Controls />

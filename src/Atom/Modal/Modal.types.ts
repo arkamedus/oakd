@@ -13,8 +13,11 @@ export interface ModalProps {
 	className?: string;
 	style?: React.CSSProperties;
 	closeButtonLabel?: string;
+	/** Show the header close button when dismissible. Defaults to true. */
+	showCloseButton?: boolean;
 	size?: ModalSize;
 	dismissible?: boolean;
 	bodyScroll?: boolean;
+	/** Optional element to focus on opening. Otherwise focus remains unchanged until keyboard navigation. */
 	initialFocusRef?: React.RefObject<HTMLElement>;
 }

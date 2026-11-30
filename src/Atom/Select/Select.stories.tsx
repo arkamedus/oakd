@@ -314,3 +314,16 @@ export const WithDirectionsAndSizes: Story = {
     </Space>
   ),
 };
+
+export const LongSearchableList: Story = {
+  args: {
+    fixed: true,
+    searchable: true,
+    placeholder: "Choose an item",
+    options: Array.from({ length: 100 }, (_, index) => ({
+      value: String(index + 1),
+      label: `Item ${index + 1}`,
+      element: <Paragraph>Item {index + 1}</Paragraph>,
+    })),
+  },
+};

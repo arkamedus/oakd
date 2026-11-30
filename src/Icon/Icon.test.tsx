@@ -104,3 +104,26 @@ it("uses alt text as the accessible name for CSS-rendered icons and hides decora
   expect(getByRole("img", { name: "Synced" })).not.toHaveAttribute("alt");
   expect(getByTestId("decorative")).toHaveAttribute("aria-hidden", "true");
 });
+
+describe("icon mirroring", () => {
+  it.each([
+    [true, false, "-1 1"],
+    [false, true, "1 -1"],
+    [true, true, "-1 -1"],
+    [false, false, ""],
+  ] as const)("supports flipH=%s and flipV=%s without leaking DOM props", (flipH, flipV, scale) => {
+    const { getByTestId } = render(<Icon name="Comment" flipH={flipH} flipV={flipV} />);
+    const icon = getByTestId("Icon");
+    expect(icon.style.scale || "").toBe(scale);
+    expect(icon).not.toHaveAttribute("flipH");
+    expect(icon).not.toHaveAttribute("flipV");
+  });
+
+  it("combines named icon flips with rotation and spin", () => {
+    const { getByTestId } = render(<IconComment flipH flipV rotation={90} spin />);
+    const icon = getByTestId("Icon");
+    expect(icon.style.scale).toBe("-1 -1");
+    expect(icon).toHaveClass("spin");
+    expect(icon.parentElement).toHaveStyle({ transform: "rotate(90deg)" });
+  });
+});

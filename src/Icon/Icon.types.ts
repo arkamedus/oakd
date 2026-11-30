@@ -7,6 +7,8 @@ export interface IconProps extends ImgHTMLAttributes<HTMLImageElement> {
 	src?: string;
 	size?: CoreComponentSizeType;
 	spin?: boolean;
+	flipH?: boolean;
+	flipV?: boolean;
 	rotation?: number;
 	preserveColor?: boolean;
 }

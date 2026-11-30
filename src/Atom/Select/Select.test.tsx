@@ -22,6 +22,19 @@ describe("Select Component", () => {
 
   const renderComponent = (p?) => render(<Select {...props} {...p} />);
 
+  it("keeps search outside the option scroll region in a fixed popup", () => {
+    renderComponent({ fixed: true, searchable: true, defaultOpen: true });
+    const menu = screen.getByRole("listbox");
+    const optionsRegion = menu.querySelector(".oakd-select__options");
+    expect(optionsRegion).toHaveClass("content", "grow");
+    expect(optionsRegion).toContainElement(screen.getByRole("option", { name: "Option 1" }));
+    expect(optionsRegion).not.toContainElement(screen.getByRole("textbox"));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Option 2" } });
+    expect(screen.queryByRole("option", { name: "Option 1" })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "Option 2" }));
+    expect(props.onChange).toHaveBeenCalledWith("2", expect.anything());
+  });
+
   it("keeps category dividers outside padded headings", () => {
     renderComponent({
       defaultOpen: true,

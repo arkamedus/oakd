@@ -65,6 +65,7 @@ export const WithReviewFlow: Story = {
 					</Button>
 					<Modal
 						open={open}
+						showCloseButton={false}
 						title={
 							<Paragraph>
 								<strong>Ready to share this update?</strong>
@@ -157,7 +158,7 @@ export const CustomContent: Story = {
 	args: {
 		open: true,
 		onClose: () => undefined,
-		dismissible: false,
+		showCloseButton: false,
 		size: "small",
 		children: (
 			<Row gap wide>

@@ -44,7 +44,10 @@ const readableColor = (value: ColorValue) => {
 	const normalized = normalizeColorValue(value);
 	const luminance =
 		0.2126 * normalized.r + 0.7152 * normalized.g + 0.0722 * normalized.b;
-	return luminance > 0.55 ? "var(--oakd-black)" : "var(--oakd-white)";
+	// Swatch contrast follows the selected color, not the theme's inverted palette.
+	return luminance > 0.55
+		? "var(--oakd-contrast-dark)"
+		: "var(--oakd-contrast-light)";
 };
 
 export const normalizeColorValue = (value: ColorValue): ColorValue => ({

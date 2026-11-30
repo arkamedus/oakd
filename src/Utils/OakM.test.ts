@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import {
 	createOakMCube,
 	OakMDocument,
@@ -193,4 +194,29 @@ describe("OakM utils", () => {
 			}
 		}
 	});
+});
+
+it("preserves indices beyond the 16-bit vertex limit", () => {
+  const cube = createOakMCube().primitives[0];
+  const mesh = oakMToMeshData({ primitives: Array.from({ length: 2048 }, (_, i) => ({
+    ...cube, id: String(i), position: { x: i * 2, y: 0, z: 0 },
+  })) });
+  expect(mesh.indices).toBeInstanceOf(Uint32Array);
+  expect(mesh.indices[65536]).toBe(65536);
+  expect(mesh.indices[mesh.indices.length - 1]).toBe(mesh.positions.length / 3 - 1);
+  expect(oakMToMeshData(createOakMCube()).indices).toBeInstanceOf(Uint16Array);
+});
+
+it.each([
+  [0, "85edbdd4549d7252d6dceea90fa8c5f678e594567eb6b0e49ab3f8aa6341f8bf"],
+  [1, "443de5121b009ac70495a33893679be38cae352b7e9b920cfb369b146f9bdd8e"],
+] as const)("preserves every generated buffer byte at quality %i", (meshQuality, expected) => {
+  const types = ['plane','cone','cube','octahedron','cylinder','sphere','icosphere'] as const;
+  const primitives = types.flatMap((type,i) => [0,1].map(j => ({id:type+j,name:type,type,
+    position:{x:i,y:j,z:-1},rotationDeg:{x:8,y:16,z:24},scale:{x:0.7,y:1.2,z:0.9},
+    material:i,color:{r:0.8,g:0.4,b:1,a:1}})));
+  const mesh = oakMToMeshData({primitives}, {meshQuality});
+  const hash = createHash('sha256');
+  for (const key of ['positions','normals','colors','materials','indices'] as const) hash.update(Buffer.from(mesh[key].buffer));
+  expect(hash.digest('hex')).toBe(expected);
 });

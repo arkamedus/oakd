@@ -1,6 +1,7 @@
 import React from "react";
 import { Meta } from "@storybook/react";
 import Dropdown from "./Dropdown";
+import Button from "../Button/Button";
 import Paragraph from "../Paragraph/Paragraph";
 import Aspect from "../../Layout/Aspect/Aspect";
 import Space from "../Space/Space";
@@ -99,4 +100,20 @@ export const Positioned = () => (
 			</DropdownSizes>
 		</Space>
 	</Aspect>
+);
+
+export const AlongsideButtons = () => (
+  <Space direction="vertical" gap>
+    {(["small", "default", "large"] as const).map(size => (
+      <Space key={size} align="center" gap>
+        <Button size={size}><Paragraph>Edit</Paragraph></Button>
+        <Dropdown size={size} label={<Paragraph>View</Paragraph>}>
+          <ActionList role="menu" divided={false}>
+            <ActionListItem role="menuitem" title={<Paragraph>Overview</Paragraph>} />
+          </ActionList>
+        </Dropdown>
+        <Button size={size}><Paragraph>Save</Paragraph></Button>
+      </Space>
+    ))}
+  </Space>
 );

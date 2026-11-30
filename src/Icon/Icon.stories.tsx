@@ -9,6 +9,8 @@ const meta: Meta<typeof Icon> = {
   title: "Design System/Icon",
   component: Icon,
   argTypes: {
+    flipH: { control: "boolean" },
+    flipV: { control: "boolean" },
     name: {
       control: "select",
       options: IconTypes,
@@ -177,5 +179,14 @@ export const WithIconStack = () => (
         <Icon name="Star" size="small" style={{ color: "var(--oakd-blue)" }} />
       </IconStack>
     </Space>
+  </Space>
+);
+
+export const Flipped = () => (
+  <Space gap>
+    <Icon name="ArrowAngle" />
+    <Icon name="ArrowAngle" flipH />
+    <Icon name="ArrowAngle" flipV />
+    <Icon name="ArrowAngle" flipH flipV />
   </Space>
 );

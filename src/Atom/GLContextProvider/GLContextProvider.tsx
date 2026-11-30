@@ -1,3 +1,4 @@
+import { getRenderCapabilities, compatibleMesh, compatiblePrecision, packFloatUniforms, registerPackedUniforms, shaderUniform, uniformFloat } from "./webglCompatibility";
 import React, {
 	createContext,
 	useCallback,
@@ -15,6 +16,10 @@ import {
 import type { OakMMeshData } from "../../Utils/OakM";
 import { Quat4 } from "../../Utils/Quat4";
 import "./GLContextProvider.css";
+import { buildIndexedShadowGeometry } from "./shadowGeometry";
+import { indexShadowGeometry, IndexedShadowGeometry } from "./indexShadowGeometry";
+import { ShadowWorkspace } from "./shadowWorkspace";
+import { shadowLightDirections } from "./shadowLightSampling";
 
 const MATERIAL_SLOTS = 32;
 const DEFAULT_SHADOW_MAP_SIZE = 1024;
@@ -79,17 +84,21 @@ uniform vec3 uCameraPosition;
 varying vec3 vNormal;
 varying vec4 vColor;
 varying float vMaterial;
-varying vec4 vShadowCoord;
-varying vec3 vViewDirection;
+varying vec3 vShadowLocalPosition;
+varying vec3 vShadowLocalNormal;
+varying vec3 vWorldPosition;
+varying float vShadowPlane;
 
 void main(void) {
 	vec4 world = uModel * vec4(aPosition, 1.0);
 	gl_Position = uProjection * uView * world;
-	vShadowCoord = uLightProjection * uLightView * world;
-	vNormal = mat3(uModel) * aNormal;
+	vShadowLocalPosition = aPosition;
+	vShadowLocalNormal = normalize(aNormal);
+	vNormal = normalize(mat3(uModel) * aNormal);
 	vColor = aColor;
 	vMaterial = aMaterial;
-	vViewDirection = normalize(uCameraPosition - world.xyz);
+	vWorldPosition = world.xyz;
+	vShadowPlane = dot(aPosition, vShadowLocalNormal);
 }
 `;
 
@@ -99,10 +108,20 @@ precision highp float;
 varying vec3 vNormal;
 varying vec4 vColor;
 varying float vMaterial;
-varying vec4 vShadowCoord;
-varying vec3 vViewDirection;
+varying vec3 vShadowLocalPosition;
+varying vec3 vShadowLocalNormal;
+varying vec3 vWorldPosition;
+varying float vShadowPlane;
 
+uniform vec3 uCameraPosition;
+uniform mat4 uModel;
 uniform sampler2D uShadowMap;
+uniform mat4 uShadowLightViews[9];
+uniform int uShadowViewCount;
+uniform float uShadowAtlasGrid;
+uniform mat4 uLightProjection;
+uniform mat4 uLightView;
+uniform float uShadowDepthRange;
 uniform vec3 uLightDirection;
 uniform float uLightIntensity;
 uniform float uLambertEnabled;
@@ -114,6 +133,7 @@ uniform int uShadowMode;
 uniform float uShadowBias;
 uniform float uShadowNormalBias;
 uniform float uShadowSoftness;
+uniform float uShadowPenumbraEnabled;
 uniform float uShadowNoiseEnabled;
 uniform float uShadowOrthoSize;
 uniform int uShadowSamples;
@@ -193,116 +213,181 @@ bool shadowCoordOutside(vec3 shadowCoord) {
 	);
 }
 
-float resolveShadowBias(vec3 normal, vec3 lightDir, float texelSize) {
-	float ndotl = max(dot(normalize(normal), normalize(lightDir)), 0.0);
-	float slope = 1.0 - ndotl;
-	float sourceBias = max(0.00008, (0.45 + slope) * texelSize * 0.2);
-	return sourceBias + uShadowBias + uShadowNormalBias * slope;
+// Depth changes across the actual receiver triangle, independent of shading normals.
+vec2 receiverDepthGradient(vec3 projected) {
+#ifdef OAKD_SHADOW_DERIVATIVES
+	vec3 dx = dFdx(projected);
+	vec3 dy = dFdy(projected);
+	float determinant = dx.x * dy.y - dx.y * dy.x;
+	float scale = max(length(dx.xy) * length(dy.xy), 1e-20);
+	if (abs(determinant) > scale * 1e-4) {
+		return vec2(dy.y * dx.z - dx.y * dy.z,
+			dx.x * dy.z - dy.x * dx.z) / determinant;
+	}
+#endif
+	return vec2(0.0);
+}
+
+float sampleShadowVisibility(vec2 uv, vec3 receiver, vec2 gradient, float bias, vec2 tile) {
+	// NEAREST fetches a texel center, not the requested UV. Correct depth there.
+	vec2 center = (floor(uv / uShadowTexelSize) + 0.5) * uShadowTexelSize;
+	if (center.x < 0.0 || center.y < 0.0 || center.x > 1.0 || center.y > 1.0) return 1.0;
+	float receiverDepth = receiver.z + dot(gradient, center - receiver.xy);
+	float depth = decodeFloat(texture2D(uShadowMap, (center + tile) / uShadowAtlasGrid));
+	return receiverDepth - bias <= depth ? 1.0 : 0.0;
+}
+
+float filteredShadowVisibility(vec2 uv, vec3 receiver, vec2 gradient, float bias, vec2 tile) {
+	vec2 grid = uv / uShadowTexelSize - 0.5;
+	vec2 base = (floor(grid) + 0.5) * uShadowTexelSize;
+	vec2 weight = fract(grid);
+	vec2 stepX = vec2(uShadowTexelSize, 0.0);
+	vec2 stepY = vec2(0.0, uShadowTexelSize);
+	return mix(
+		mix(sampleShadowVisibility(base, receiver, gradient, bias, tile),
+			sampleShadowVisibility(base + stepX, receiver, gradient, bias, tile), weight.x),
+		mix(sampleShadowVisibility(base + stepY, receiver, gradient, bias, tile),
+			sampleShadowVisibility(base + stepX + stepY, receiver, gradient, bias, tile), weight.x), weight.y);
+}
+
+float softShadowVisibility(vec3 projected, vec2 gradient, float bias, vec2 tile, bool planarReceiver, mat2 rotation, float jitter) {
+	float texel = uShadowTexelSize;
+	float lit = 0.0;
+	float count = 0.0;
+	// Directional-light penumbrae grow with blocker/receiver separation.
+	float sourceSlope = tan(radians(clamp(uShadowSoftness, 0.0, 45.0)));
+	float uvPerWorld = 1.0 / max(2.0 * uShadowOrthoSize, 1e-4);
+	float searchRadius = sourceSlope * projected.z * uShadowDepthRange * uvPerWorld;
+	float sampleLimit = clamp(float(uShadowSamples), 1.0, 25.0);
+
+	// Noise must not change blocker estimates or the penumbra radius.
+	float radius = max(0.5, uShadowSoftness) * texel;
+	if (uShadowPenumbraEnabled > 0.5) {
+		float blockerGap = 0.0;
+		float blockers = 0.0;
+		for (int i = 0; i < 64; i++) {
+			// Concentrate blocker samples near contact while retaining coverage
+			// across the full source cone. Filter quality does not change this search.
+			float r = float(i) / 63.0;
+			float angle = float(i) * 2.39996323;
+			vec2 uv = projected.xy + vec2(cos(angle), sin(angle)) * r * r * r * searchRadius;
+			if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
+			float depth = decodeFloat(texture2D(uShadowMap, (uv + tile) / uShadowAtlasGrid));
+			float gap = projected.z + dot(gradient, uv - projected.xy) - depth;
+			// A binary cone rejection makes the estimated radius jump when the
+			// last blocker crosses its boundary. Weight its angular distance instead.
+			float reach = max(texel, max(0.0, gap) * uShadowDepthRange * sourceSlope * uvPerWorld);
+			float angularDistance = length(uv - projected.xy) / reach;
+			float weight = planarReceiver ? exp(-2.0 * angularDistance * angularDistance) : 1.0;
+			if (gap > bias) { blockerGap += gap * weight; blockers += weight; }
+		}
+		float separation = blockerGap / max(blockers, 1e-6) * uShadowDepthRange;
+		radius = max(0.5 * texel, separation * sourceSlope * uvPerWorld);
+	}
+
+	for (int i = 0; i < 25; i++) {
+		if (float(i) >= sampleLimit) break;
+		// Gaussian area samples taper the outer penumbra instead of giving
+		// every tap equal radial density up to a hard disk edge.
+		float quantile = (float(i) + 0.5) / sampleLimit;
+		float radial = 0.5 * sqrt(-2.0 * log(1.0 - quantile));
+		float angle = float(i) * 2.39996323;
+		vec2 offset = vec2(cos(angle), sin(angle)) * radial;
+		vec2 uv = projected.xy + rotation * offset * jitter * radius;
+		// Keep stochastic depth comparisons discrete; bilinear averaging here
+		// suppresses the sampling noise before the light views are combined.
+		lit += uShadowNoiseEnabled > 0.5
+			? sampleShadowVisibility(uv, projected, gradient, bias, tile)
+			: filteredShadowVisibility(uv, projected, gradient, bias, tile);
+		count += 1.0;
+	}
+	return lit / max(1.0, count);
 }
 
 float shadowFactor(vec3 normal, vec3 lightDir) {
-	if (uShadowsEnabled < 0.5) {
-		return 1.0;
-	}
-	vec3 projected = (vShadowCoord.xyz / vShadowCoord.w) * 0.5 + 0.5;
-	if (shadowCoordOutside(projected)) {
-		return uShadowCircularFadeEnabled > 0.5 ? 0.0 : 1.0;
-	}
-
-	float texel = uShadowTexelSize;
-	float bias = resolveShadowBias(normal, lightDir, texel);
-	float biasedShadowDepth = clamp(projected.z - bias, 0.0, 1.0);
-	if (uShadowMode == 0 || uShadowSamples <= 1) {
-		float depth = decodeFloat(texture2D(uShadowMap, projected.xy));
-		float hardShadow = biasedShadowDepth <= (depth + (texel * 0.04)) ? 1.0 : 0.0;
-		return applyShadowMapCircularFade(projected.xy, hardShadow);
-	}
-
-	float lit = 0.0;
-	float count = 0.0;
-	float shadowMapSize = max(1.0, 1.0 / max(texel, 1e-6));
-	float normalizedShadowMapScale =
-		shadowMapSize / float(${DEFAULT_SHADOW_MAP_SIZE.toFixed(1)});
-	float orthoSize = max(1e-4, uShadowOrthoSize);
-	float normalizedShadowOrthoScale =
-		float(${DEFAULT_SHADOW_ORTHO_SIZE.toFixed(1)}) / orthoSize;
-	float radius =
-		max(1.0, uShadowSoftness) *
-		normalizedShadowMapScale *
-		normalizedShadowOrthoScale;
-	float sampleLimit = clamp(float(uShadowSamples), 1.0, 25.0);
-
-	vec2 poissonDisk[25];
-	poissonDisk[0] = vec2(-0.613392, 0.617481);
-	poissonDisk[1] = vec2(0.170019, -0.040254);
-	poissonDisk[2] = vec2(-0.299417, 0.791925);
-	poissonDisk[3] = vec2(0.645680, 0.493210);
-	poissonDisk[4] = vec2(-0.651784, 0.717887);
-	poissonDisk[5] = vec2(0.421003, 0.027070);
-	poissonDisk[6] = vec2(-0.817194, -0.271096);
-	poissonDisk[7] = vec2(-0.705374, -0.668203);
-	poissonDisk[8] = vec2(0.977050, -0.108615);
-	poissonDisk[9] = vec2(0.063326, 0.142369);
-	poissonDisk[10] = vec2(0.203528, 0.214331);
-	poissonDisk[11] = vec2(-0.667531, 0.326090);
-	poissonDisk[12] = vec2(-0.098422, -0.295755);
-	poissonDisk[13] = vec2(-0.885922, 0.215369);
-	poissonDisk[14] = vec2(0.566637, 0.605213);
-	poissonDisk[15] = vec2(0.039766, -0.396100);
-	poissonDisk[16] = vec2(0.751946, 0.453352);
-	poissonDisk[17] = vec2(0.078707, -0.715323);
-	poissonDisk[18] = vec2(-0.075838, -0.529344);
-	poissonDisk[19] = vec2(0.724479, -0.580798);
-	poissonDisk[20] = vec2(0.222999, -0.215125);
-	poissonDisk[21] = vec2(-0.467574, -0.405438);
-	poissonDisk[22] = vec2(-0.248268, -0.814753);
-	poissonDisk[23] = vec2(0.354411, -0.887570);
-	poissonDisk[24] = vec2(0.175817, 0.382366);
-
+	if (uShadowsEnabled < 0.5) return 1.0;
+	float normalLength = length(vShadowLocalNormal);
+	float surfaceOffset = (vShadowPlane - dot(vShadowLocalNormal, vShadowLocalPosition)) / (1.0 + normalLength);
+	vec3 localShadowPosition = vShadowLocalPosition + vShadowLocalNormal / max(normalLength, 1e-8) * surfaceOffset;
+	vec3 shadowPosition = (uModel * vec4(localShadowPosition, 1.0)).xyz;
+	float ndotl = clamp(dot(normal, lightDir), 0.0, 1.0);
+	float worldTexel = 2.0 * uShadowOrthoSize * uShadowTexelSize;
+	float normalOffset = (max(0.0, uShadowNormalBias) * uShadowDepthRange + 0.5 * worldTexel) *
+		sqrt(max(0.0, 1.0 - ndotl * ndotl));
+	// The same receiver (including numerical bias) is used for every light sample.
+	vec4 receiver = vec4(shadowPosition + normal * normalOffset, 1.0);
+	float bias = max(0.0, uShadowBias) + 0.00002;
+#ifndef OAKD_SHADOW_DERIVATIVES
+	bias += max(0.00008, (1.45 - ndotl) * uShadowTexelSize * 0.2);
+#endif
+	// Receiver classification and noise are identical for every light view.
+	bool planarReceiver = true;
+#ifdef OAKD_SHADOW_DERIVATIVES
+	planarReceiver = length(dFdx(vShadowLocalNormal)) + length(dFdy(vShadowLocalNormal)) <= 1e-6;
+#endif
 	float jitter = 1.0;
 	mat2 rotation = mat2(1.0, 0.0, 0.0, 1.0);
 	if (uShadowNoiseEnabled > 0.5) {
-		float angle = hash12(projected.xy * 8192.0 + projected.zy * 37.0) * 6.2831853;
-		jitter = mix(0.85, 1.15, hash12(projected.yx * 4096.0 + projected.xz * 19.0));
+		float angle = hash12(vWorldPosition.xy * 8192.0 + vWorldPosition.zy * 37.0) * 6.2831853;
+		jitter = mix(0.85, 1.15, hash12(vWorldPosition.yx * 4096.0 + vWorldPosition.xz * 19.0));
 		float cs = cos(angle);
 		float sn = sin(angle);
 		rotation = mat2(cs, -sn, sn, cs);
 	}
 
-	for (int i = 0; i < 25; i++) {
-		if (count >= sampleLimit) {
-			continue;
+	// The renderer emits one or nine views. Build their stochastic weights
+	// once, preserving the original per-view addition order and hash inputs.
+	vec3 weights0 = vec3(1.0), weights1 = vec3(1.0), weights2 = vec3(1.0);
+	if (uShadowNoiseEnabled > 0.5 && uShadowMode != 0 && uShadowViewCount > 1) {
+		weights0 = vec3(0.0); weights1 = vec3(0.0); weights2 = vec3(0.0);
+		float samples = clamp(float(uShadowSamples), 1.0, 25.0);
+		vec2 seed = vWorldPosition.xy * 8192.0 + vWorldPosition.zy * 37.0;
+		for (int j = 0; j < 25; j++) {
+			if (float(j) >= samples) break;
+			float selected = floor(hash12(seed + vec2(float(j) * 71.17, float(j) * 19.73)) * float(uShadowViewCount));
+			float weight = float(uShadowViewCount) / samples;
+			weights0 += vec3(equal(vec3(selected), vec3(0.0, 1.0, 2.0))) * weight;
+			weights1 += vec3(equal(vec3(selected), vec3(3.0, 4.0, 5.0))) * weight;
+			weights2 += vec3(equal(vec3(selected), vec3(6.0, 7.0, 8.0))) * weight;
 		}
-
-		vec2 poissonOffset = rotation * poissonDisk[i] * jitter;
-		vec3 sampleShadowPos = projected;
-		sampleShadowPos.xy += poissonOffset * texel * radius;
-
-		if (
-			sampleShadowPos.x <= SHADOW_BORDER_EPS ||
-			sampleShadowPos.x >= (1.0 - SHADOW_BORDER_EPS) ||
-			sampleShadowPos.y <= SHADOW_BORDER_EPS ||
-			sampleShadowPos.y >= (1.0 - SHADOW_BORDER_EPS)
-		) {
-			lit += 1.0;
-			count += 1.0;
-			continue;
-		}
-
-		float depth = decodeFloat(texture2D(uShadowMap, sampleShadowPos.xy));
-		if (biasedShadowDepth <= (depth + (texel * 0.04))) {
-			lit += 1.0;
-		}
-		count += 1.0;
 	}
-
-	return applyShadowMapCircularFade(projected.xy, lit / max(1.0, count));
+	float visibility = 0.0;
+	for (int i = 0; i < 9; i++) {
+		if (i >= uShadowViewCount) break;
+		vec4 coord = uLightProjection * uShadowLightViews[i] * receiver;
+		vec3 projected = coord.xyz / coord.w * 0.5 + 0.5;
+		// Derivatives precede map-boundary branches. They correct only texel
+		// quantization, never move the receiver or replace source visibility.
+		vec2 gradient = receiverDepthGradient(projected);
+		vec3 sampleDirection = vec3(uShadowLightViews[i][0][2], uShadowLightViews[i][1][2], uShadowLightViews[i][2][2]);
+		gradient *= smoothstep(0.05, 0.25, abs(dot(normal, sampleDirection)));
+		vec2 filterGradient = gradient;
+		if (!planarReceiver) filterGradient = vec2(0.0);
+		// Flat receivers use one continuous PCSS footprint. Averaging displaced
+		// light-view silhouettes here produces distinct penumbra layers.
+		if (planarReceiver && i > 0) continue;
+		float viewWeight = planarReceiver ? float(uShadowViewCount) :
+			(i < 3 ? weights0[i] : i < 6 ? weights1[i - 3] : weights2[i - 6]);
+		// A view not selected by the existing stochastic sampler contributes
+		// exactly zero. Derivatives above still run for the whole fragment quad.
+		if (viewWeight == 0.0) continue;
+		if (shadowCoordOutside(projected)) {
+			visibility += viewWeight * (uShadowCircularFadeEnabled > 0.5 ? 0.0 : 1.0);
+			continue;
+		}
+		vec2 tile = vec2(mod(float(i), uShadowAtlasGrid), floor(float(i) / uShadowAtlasGrid));
+		float sampleVisibility = uShadowMode == 0
+			? sampleShadowVisibility(projected.xy, projected, gradient, bias, tile)
+			: softShadowVisibility(projected, filterGradient, bias, tile, planarReceiver, rotation, jitter);
+		visibility += viewWeight * applyShadowMapCircularFade(projected.xy, sampleVisibility);
+	}
+	return visibility / max(1.0, float(uShadowViewCount));
 }
 
 void main(void) {
 	vec3 normal = normalize(vNormal);
 	vec3 lightDir = normalize(uLightDirection);
-	vec3 viewDir = normalize(vViewDirection);
+	vec3 viewDir = normalize(uCameraPosition - vWorldPosition);
 	vec3 halfDir = normalize(lightDir + viewDir);
 
 	float shadow = shadowFactor(normal, lightDir);
@@ -343,7 +428,7 @@ void main(void) {
 	vec3 bloomTerm = lit * bloomMask * uBloomIntensity * (0.15 + 0.1 * uBloomRadius);
 
 	// Main pass outputs base lighting only; post passes handle SSAO/Bloom composition.
-	vec3 finalColor = clamp(lit, 0.0, 1.0);
+	vec3 finalColor = max(lit, vec3(0.0));
 
 	vec3 debugColor = finalColor;
 	if (uRenderLayer == 1) {
@@ -555,8 +640,8 @@ uniform float uThreshold;
 
 void main(void) {
 	vec3 color = texture2D(uScene, vUV).rgb;
-	float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-	float mask = smoothstep(uThreshold, 1.0, luma);
+	float brightness = max(max(color.r, color.g), color.b);
+	float mask = smoothstep(uThreshold, max(1.0, uThreshold + 0.0001), brightness);
 	gl_FragColor = vec4(color * mask, 1.0);
 }
 `;
@@ -656,6 +741,15 @@ void main(void) {
 `;
 
 interface MeshBuffers {
+	attributeCopies?: Partial<Record<"color" | "material" | "indices", Uint8Array>>;
+	shadowIndexSource?: Uint16Array | Uint32Array;
+	shadowIndexVersion?: number;
+	shadowPosition?: WebGLBuffer;
+	shadowPositionCapacity?: number;
+	shadowVertexCount?: number;
+	shadowIndices?: WebGLBuffer;
+	shadowIndexCapacity?: number;
+	shadowIndexType?: number;
 	position: WebGLBuffer;
 	normal: WebGLBuffer;
 	color: WebGLBuffer;
@@ -663,6 +757,7 @@ interface MeshBuffers {
 	indices: WebGLBuffer;
 	indexCount: number;
 	indexType: number;
+	unindexed?: boolean;
 	positionCapacity: number;
 	normalCapacity: number;
 	colorCapacity: number;
@@ -695,12 +790,17 @@ interface MainProgram {
 		lightIntensity: WebGLUniformLocation | null;
 		lambertEnabled: WebGLUniformLocation | null;
 		shadowMap: WebGLUniformLocation | null;
+		shadowLightViews: WebGLUniformLocation | null;
+		shadowViewCount: WebGLUniformLocation | null;
+		shadowAtlasGrid: WebGLUniformLocation | null;
 		shadowTexelSize: WebGLUniformLocation | null;
 		shadowsEnabled: WebGLUniformLocation | null;
 		shadowMode: WebGLUniformLocation | null;
 		shadowBias: WebGLUniformLocation | null;
 		shadowNormalBias: WebGLUniformLocation | null;
+		shadowDepthRange: WebGLUniformLocation | null;
 		shadowSoftness: WebGLUniformLocation | null;
+		shadowPenumbraEnabled: WebGLUniformLocation | null;
 		shadowNoiseEnabled: WebGLUniformLocation | null;
 		shadowOrthoSize: WebGLUniformLocation | null;
 		shadowSamples: WebGLUniformLocation | null;
@@ -739,6 +839,7 @@ interface ShadowProgram {
 }
 
 interface ShadowResources {
+	content?: { meshes: OakMMeshData[]; transforms: string };
 	framebuffer: WebGLFramebuffer;
 	renderbuffer: WebGLRenderbuffer;
 	texture: WebGLTexture;
@@ -752,6 +853,7 @@ interface ColorTarget {
 	width: number;
 	height: number;
 	filter: number;
+	hdr: boolean;
 }
 
 interface NormalProgram {
@@ -1149,8 +1251,12 @@ const createProgram = (
 	vertexShader: string,
 	fragmentShader: string,
 ): WebGLProgram => {
+	const caps = getRenderCapabilities(gl);
+	vertexShader = compatiblePrecision(vertexShader, caps.highp);
+	fragmentShader = compatiblePrecision(fragmentShader, caps.highp);
+	const packed = caps.compact ? packFloatUniforms(fragmentShader) : { source: fragmentShader, groups: [] };
 	const vertex = createShader(gl, gl.VERTEX_SHADER, vertexShader);
-	const fragment = createShader(gl, gl.FRAGMENT_SHADER, fragmentShader);
+	const fragment = createShader(gl, gl.FRAGMENT_SHADER, packed.source);
 	const program = gl.createProgram();
 	if (!program) {
 		gl.deleteShader(vertex);
@@ -1168,6 +1274,7 @@ const createProgram = (
 		gl.deleteProgram(program);
 		throw new Error(message);
 	}
+	registerPackedUniforms(gl, program, packed.groups);
 	return program;
 };
 
@@ -1233,6 +1340,7 @@ const createColorTarget = (
 	width: number,
 	height: number,
 	filter: number = gl.LINEAR,
+	hdr = false,
 ): ColorTarget => {
 	const framebuffer = gl.createFramebuffer();
 	const texture = gl.createTexture();
@@ -1241,17 +1349,24 @@ const createColorTarget = (
 		throw new Error("Unable to create post-processing resources");
 	}
 
+	const webgl2 = typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext;
+	const halfFloat = hdr && !webgl2 ? gl.getExtension("OES_texture_half_float") : null;
+	const canUseHDR = hdr && (webgl2
+		? !!gl.getExtension("EXT_color_buffer_float")
+		: !!halfFloat && !!gl.getExtension("EXT_color_buffer_half_float") && !!gl.getExtension("OES_texture_half_float_linear"));
+	const internalFormat = canUseHDR && webgl2 ? (gl as unknown as WebGL2RenderingContext).RGBA16F : gl.RGBA;
+	const textureType = canUseHDR ? (webgl2 ? (gl as unknown as WebGL2RenderingContext).HALF_FLOAT : halfFloat!.HALF_FLOAT_OES) : gl.UNSIGNED_BYTE;
 	gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
 	gl.bindTexture(gl.TEXTURE_2D, texture);
 	gl.texImage2D(
 		gl.TEXTURE_2D,
 		0,
-		gl.RGBA,
+		internalFormat,
 		width,
 		height,
 		0,
 		gl.RGBA,
-		gl.UNSIGNED_BYTE,
+		textureType,
 		null,
 	);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
@@ -1300,7 +1415,7 @@ const createColorTarget = (
 	gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	gl.bindTexture(gl.TEXTURE_2D, null);
 	gl.bindRenderbuffer(gl.RENDERBUFFER, null);
-	return { framebuffer, texture, renderbuffer, width, height, filter };
+	return { framebuffer, texture, renderbuffer, width, height, filter, hdr };
 };
 
 const getUint32IndexType = (gl: WebGLRenderingContext): number => {
@@ -1341,12 +1456,36 @@ const uploadBufferView = (
 	return currentCapacity;
 };
 
+// Compare retained bytes, rather than array identity: consumers may refill the
+// same typed arrays and submit a new mesh object without allocating new storage.
+const attributeChanged = (buffers: MeshBuffers, key: "color" | "material" | "indices", data: ArrayBufferView): boolean => {
+  const copies = buffers.attributeCopies ?? (buffers.attributeCopies = {});
+  const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  const previous = copies[key];
+  if (!previous || previous.length !== bytes.length) {
+    copies[key] = bytes.slice();
+    return true;
+  }
+  const length = bytes.byteOffset % 4 === 0 ? Math.floor(bytes.length / 4) : 0;
+  const words = new Uint32Array(bytes.buffer, length ? bytes.byteOffset : 0, length);
+  const oldWords = new Uint32Array(previous.buffer, previous.byteOffset, length);
+  let changed = false;
+  for (let i = 0; i < length; i++) if (words[i] !== oldWords[i]) { changed = true; break; }
+  if (!changed) for (let i = length * 4; i < bytes.length; i++) if (bytes[i] !== previous[i]) { changed = true; break; }
+  if (changed) previous.set(bytes);
+  return changed;
+};
+
 const uploadMeshData = (
 	gl: WebGLRenderingContext,
 	mesh: OakMMeshData,
 	buffers: MeshBuffers,
 	usage: number,
 ): MeshBuffers => {
+	const sourceMesh = mesh;
+	const compatible = compatibleMesh(mesh, getRenderCapabilities(gl).uint32);
+	mesh = compatible.mesh;
+	buffers.unindexed = compatible.unindexed;
 	buffers.positionCapacity = uploadBufferView(
 		gl,
 		gl.ARRAY_BUFFER,
@@ -1363,7 +1502,7 @@ const uploadMeshData = (
 		usage,
 		buffers.normalCapacity,
 	);
-	buffers.colorCapacity = uploadBufferView(
+	if (usage !== gl.DYNAMIC_DRAW || attributeChanged(buffers, "color", mesh.colors)) buffers.colorCapacity = uploadBufferView(
 		gl,
 		gl.ARRAY_BUFFER,
 		buffers.color,
@@ -1371,7 +1510,7 @@ const uploadMeshData = (
 		usage,
 		buffers.colorCapacity,
 	);
-	buffers.materialCapacity = uploadBufferView(
+	if (usage !== gl.DYNAMIC_DRAW || attributeChanged(buffers, "material", mesh.materials)) buffers.materialCapacity = uploadBufferView(
 		gl,
 		gl.ARRAY_BUFFER,
 		buffers.material,
@@ -1379,10 +1518,10 @@ const uploadMeshData = (
 		usage,
 		buffers.materialCapacity,
 	);
-	buffers.indexType = mesh.indices instanceof Uint32Array
+	buffers.indexType = !buffers.unindexed && mesh.indices instanceof Uint32Array
 		? getUint32IndexType(gl)
 		: gl.UNSIGNED_SHORT;
-	buffers.indexCapacity = uploadBufferView(
+	if (!buffers.unindexed && (usage !== gl.DYNAMIC_DRAW || attributeChanged(buffers, "indices", mesh.indices))) buffers.indexCapacity = uploadBufferView(
 		gl,
 		gl.ELEMENT_ARRAY_BUFFER,
 		buffers.indices,
@@ -1391,8 +1530,14 @@ const uploadMeshData = (
 		buffers.indexCapacity,
 	);
 	buffers.indexCount = mesh.indices.length;
-	buffers.sourceMesh = mesh;
+	buffers.shadowVertexCount = undefined;
+	buffers.sourceMesh = sourceMesh;
 	return buffers;
+};
+
+const drawMeshBuffers = (gl: WebGLRenderingContext, buffers: MeshBuffers) => {
+	if (buffers.unindexed) gl.drawArrays(gl.TRIANGLES, 0, buffers.indexCount);
+	else gl.drawElements(gl.TRIANGLES, buffers.indexCount, buffers.indexType, 0);
 };
 
 const uploadMesh = (
@@ -1467,6 +1612,86 @@ const defaultMaterialProperties = (): Float32Array => {
 	return values;
 };
 
+// The public material slots are fixed; constants avoid reserving 64 fragment
+// uniform vectors for identical palettes and repeated default properties.
+const materialFunctions = `
+vec4 pickMaterial(float index) { return vec4(1.0); }
+vec4 pickMaterialProperties(float index) {
+${SOURCE_MATERIAL_PROPERTIES.map((value, i) => `if (abs(index - ${i}.0) < 0.5) return vec4(${value.map(n => n.toFixed(2)).join(",")});`).join("\n")}
+return vec4(1.0, 0.2, 0.1, 0.0);
+}`;
+const materialShader = (source: string) => source
+  .replace(/uniform vec4 uMaterial(?:Palette|Properties)\[32\];/g, "")
+  .replace(/vec4 pickMaterial\(float index\)[\s\S]*?(?=const float UnpackDownscale)/, materialFunctions + "\n");
+
+const COMPACT_VERTEX_SHADER = `
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+attribute vec4 aColor;
+attribute float aMaterial;
+uniform mat4 uProjection, uView, uModel, uLightProjection, uLightView;
+varying vec3 vNormal;
+varying vec4 vColor;
+varying float vMaterial;
+varying vec3 vWorldPosition;
+varying vec4 vShadowCoord;
+void main() {
+ vec4 world = uModel * vec4(aPosition, 1.0);
+ gl_Position = uProjection * uView * world;
+ vNormal = normalize(mat3(uModel) * aNormal);
+ vWorldPosition = world.xyz;
+ vShadowCoord = uLightProjection * uLightView * world;
+ vColor = aColor; vMaterial = aMaterial;
+}`;
+
+const COMPACT_FRAGMENT_SHADER = `
+precision highp float;
+varying vec3 vNormal;
+varying vec4 vColor;
+varying float vMaterial;
+varying vec3 vWorldPosition;
+varying vec4 vShadowCoord;
+uniform vec3 uCameraPosition, uLightDirection, uAmbientColor, uRimColor;
+uniform sampler2D uShadowMap;
+uniform float uLightIntensity;
+uniform float uLambertEnabled;
+uniform float uAmbientIntensity;
+uniform float uRimIntensity;
+uniform float uRimPower;
+uniform float uEmissionStrength;
+uniform float uShadowTexelSize;
+uniform float uShadowsEnabled;
+uniform float uShadowBias;
+uniform float uShadowSoftness;
+uniform float uShadowNoiseEnabled;
+uniform float uShadowCircularFadeEnabled;
+uniform int uShadowMode, uShadowSamples, uRenderLayer;
+${materialFunctions}
+const float UnpackDownscale = 255.0 / 256.0;
+const vec3 PackFactors = vec3(16777216.0, 65536.0, 256.0);
+const vec4 UnpackFactors4 = UnpackDownscale / vec4(PackFactors, 1.0);
+float decodeFloat(vec4 color) { return dot(color, UnpackFactors4); }
+float shadowFactor(vec3 normal, vec3 lightDir) {
+ if (uShadowsEnabled < 0.5) return 1.0;
+ vec3 p = vShadowCoord.xyz / vShadowCoord.w * 0.5 + 0.5;
+ if (p.x <= 0.0 || p.y <= 0.0 || p.x >= 1.0 || p.y >= 1.0 || p.z <= 0.0 || p.z >= 1.0) return uShadowCircularFadeEnabled > 0.5 ? 0.0 : 1.0;
+ float visibility = 0.0;
+ float count = uShadowMode == 0 ? 1.0 : clamp(float(uShadowSamples), 1.0, 25.0);
+ float angle = uShadowNoiseEnabled > 0.5 ? fract(dot(fract(vWorldPosition.xy), vec2(17.13, 31.71))) * 6.2831853 : 0.0;
+ for (int i = 0; i < 25; i++) {
+  if (float(i) >= count) break;
+  float phase = float(i) * 2.3999632 + angle;
+  float radius = count == 1.0 ? 0.0 : sqrt((float(i) + 0.5) / count) * uShadowSoftness * uShadowTexelSize;
+  vec2 uv = clamp(p.xy + vec2(cos(phase), sin(phase)) * radius, vec2(0.0), vec2(1.0));
+  visibility += step(p.z - uShadowBias, decodeFloat(texture2D(uShadowMap, uv)));
+ }
+ visibility /= count;
+ if (uShadowCircularFadeEnabled > 0.5) visibility *= 1.0 - smoothstep(0.78, 1.0, length((p.xy - 0.5) * 2.0));
+ return visibility;
+}
+` + DEFAULT_FRAGMENT_SHADER.slice(DEFAULT_FRAGMENT_SHADER.lastIndexOf("void main(void)"))
+  .replace(/float curvature[\s\S]*?(?=\n\t\/\/ Main pass)/, "float ao = 1.0;\nvec3 bloomTerm = vec3(0.0);\n");
+
 const DEFAULT_PALETTE_VALUES = defaultPalette();
 const DEFAULT_MATERIAL_PROPERTIES = defaultMaterialProperties();
 
@@ -1524,6 +1749,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 	const bloomBlurProgramRef = useRef<BloomBlurProgram | null>(null);
 	const composeProgramRef = useRef<ComposeProgram | null>(null);
 	const shadowResourcesRef = useRef<ShadowResources | null>(null);
+	const spareShadowResourcesRef = useRef<ShadowResources | null>(null);
 	const sceneTargetRef = useRef<ColorTarget | null>(null);
 	const normalTargetRef = useRef<ColorTarget | null>(null);
 	const depthTargetRef = useRef<ColorTarget | null>(null);
@@ -1533,9 +1759,16 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 	const bloomCRef = useRef<ColorTarget | null>(null);
 	const fullscreenQuadRef = useRef<WebGLBuffer | null>(null);
 	const meshCacheRef = useRef<WeakMap<OakMMeshData, MeshBuffers>>(new WeakMap());
+	// Dynamic GPU buffers belong to each viewport; CPU shadow geometry can be
+	// shared when several viewports render the same mesh update.
+	const shadowGeometryCacheRef = useRef(new WeakMap<OakMMeshData, IndexedShadowGeometry>());
+	const dynamicShadowCacheRef = useRef(new WeakMap<OakMMeshData["indices"], {
+		workspace: ShadowWorkspace; mesh?: OakMMeshData; geometry?: ReturnType<ShadowWorkspace["update"]>;
+	}>());
 	const canvasRuntimeMapRef = useRef<
 		Map<HTMLCanvasElement, CanvasRuntimeState>
 	>(new Map());
+	const contextStatesRef = useRef(new Map<HTMLCanvasElement, { gl: WebGLRenderingContext; restore: () => void }>());
 	const dirtyCanvasSetRef = useRef<Set<HTMLCanvasElement>>(new Set());
 	const flushHandleRef = useRef<number | null>(null);
 
@@ -1548,7 +1781,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 		}
 	}
 
-	const resetGLResources = useCallback(() => {
+	const resetGLResources = useCallback((resetRuntime = true) => {
 		sceneTargetRef.current = null;
 		normalTargetRef.current = null;
 		depthTargetRef.current = null;
@@ -1557,6 +1790,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 		bloomBRef.current = null;
 		bloomCRef.current = null;
 		shadowResourcesRef.current = null;
+		spareShadowResourcesRef.current = null;
 		fullscreenQuadRef.current = null;
 		mainProgramRef.current = null;
 		shadowProgramRef.current = null;
@@ -1567,7 +1801,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 		bloomBlurProgramRef.current = null;
 		composeProgramRef.current = null;
 		meshCacheRef.current = new WeakMap();
-		canvasRuntimeMapRef.current.forEach((runtime) => {
+		if (resetRuntime) canvasRuntimeMapRef.current.forEach((runtime) => {
 			runtime.context2D = null;
 			runtime.layoutKey = "";
 			runtime.dynamicMeshBuffers = [];
@@ -1580,9 +1814,58 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				return glRef.current;
 			}
 
-			resetGLResources();
-			sharedCanvasRef.current = canvas;
+			if (activeCanvasRef.current && glRef.current) {
+				const snapshot = {
+					sceneTarget: sceneTargetRef.current,
+					normalTarget: normalTargetRef.current,
+					depthTarget: depthTargetRef.current,
+					ssaoTarget: ssaoTargetRef.current,
+					bloomA: bloomARef.current,
+					bloomB: bloomBRef.current,
+					bloomC: bloomCRef.current,
+					shadowResources: shadowResourcesRef.current,
+					spareShadowResources: spareShadowResourcesRef.current,
+					fullscreenQuad: fullscreenQuadRef.current,
+					mainProgram: mainProgramRef.current,
+					shadowProgram: shadowProgramRef.current,
+					normalProgram: normalProgramRef.current,
+					depthProgram: depthProgramRef.current,
+					ssaoProgram: ssaoProgramRef.current,
+					bloomExtractProgram: bloomExtractProgramRef.current,
+					bloomBlurProgram: bloomBlurProgramRef.current,
+					composeProgram: composeProgramRef.current,
+					meshCache: meshCacheRef.current,
+				};
+				contextStatesRef.current.set(activeCanvasRef.current, { gl: glRef.current, restore: () => {
+					sceneTargetRef.current = snapshot.sceneTarget;
+					normalTargetRef.current = snapshot.normalTarget;
+					depthTargetRef.current = snapshot.depthTarget;
+					ssaoTargetRef.current = snapshot.ssaoTarget;
+					bloomARef.current = snapshot.bloomA;
+					bloomBRef.current = snapshot.bloomB;
+					bloomCRef.current = snapshot.bloomC;
+					shadowResourcesRef.current = snapshot.shadowResources;
+					spareShadowResourcesRef.current = snapshot.spareShadowResources;
+					fullscreenQuadRef.current = snapshot.fullscreenQuad;
+					mainProgramRef.current = snapshot.mainProgram;
+					shadowProgramRef.current = snapshot.shadowProgram;
+					normalProgramRef.current = snapshot.normalProgram;
+					depthProgramRef.current = snapshot.depthProgram;
+					ssaoProgramRef.current = snapshot.ssaoProgram;
+					bloomExtractProgramRef.current = snapshot.bloomExtractProgram;
+					bloomBlurProgramRef.current = snapshot.bloomBlurProgram;
+					composeProgramRef.current = snapshot.composeProgram;
+					meshCacheRef.current = snapshot.meshCache;
+				} });
+			}
+			const saved = contextStatesRef.current.get(canvas);
 			activeCanvasRef.current = canvas;
+			if (saved) {
+				saved.restore();
+				glRef.current = saved.gl;
+				return saved.gl;
+			}
+			resetGLResources(false);
 			glRef.current = createRendererContext(canvas);
 			if (glRef.current) {
 				glRef.current.enable(glRef.current.DEPTH_TEST);
@@ -1606,18 +1889,36 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					position: gl.getAttribLocation(program, "aPosition"),
 				},
 				uniforms: {
-					lightProjection: gl.getUniformLocation(program, "uLightProjection"),
-					lightView: gl.getUniformLocation(program, "uLightView"),
-					model: gl.getUniformLocation(program, "uModel"),
+					lightProjection: shaderUniform(gl, program, "uLightProjection"),
+					lightView: shaderUniform(gl, program, "uLightView"),
+					model: shaderUniform(gl, program, "uModel"),
 				},
 			};
 		}
 
 		if (!mainProgramRef.current) {
+			const caps = getRenderCapabilities(gl);
+			const mainVertex = caps.compact ? COMPACT_VERTEX_SHADER : DEFAULT_VERTEX_SHADER;
+			const mainFragment = caps.compact ? COMPACT_FRAGMENT_SHADER : materialShader(DEFAULT_FRAGMENT_SHADER);
+			const webgl2 = typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext;
+			const derivatives = !webgl2 && gl.getExtension("OES_standard_derivatives");
+			const shadowShaderPrefix = (derivatives ? "#extension GL_OES_standard_derivatives : enable\n" : "") +
+				(webgl2 || derivatives ? "#define OAKD_SHADOW_DERIVATIVES\n" : "");
+			// WebGL2 exposes derivatives in GLSL ES 3.00, not its legacy 1.00 path.
+			const vertexSource = webgl2
+				? "#version 300 es\n" + mainVertex.replace(/\battribute\b/g, "in").replace(/\bvarying\b/g, "out")
+				: mainVertex;
+			const fragmentSource = webgl2
+				? "#version 300 es\n" + shadowShaderPrefix + mainFragment
+					.replace(/\bvarying\b/g, "in")
+					.replace(/\btexture2D\b/g, "texture")
+					.replace(/\bgl_FragColor\b/g, "oakdFragmentColor")
+					.replace("precision highp float;", "precision highp float;\nout vec4 oakdFragmentColor;")
+				: shadowShaderPrefix + mainFragment;
 			const program = createProgram(
 				gl,
-				DEFAULT_VERTEX_SHADER,
-				DEFAULT_FRAGMENT_SHADER,
+				vertexSource,
+				fragmentSource,
 			);
 			mainProgramRef.current = {
 				program,
@@ -1628,49 +1929,54 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					material: gl.getAttribLocation(program, "aMaterial"),
 				},
 				uniforms: {
-					projection: gl.getUniformLocation(program, "uProjection"),
-					view: gl.getUniformLocation(program, "uView"),
-					model: gl.getUniformLocation(program, "uModel"),
-					lightProjection: gl.getUniformLocation(program, "uLightProjection"),
-					lightView: gl.getUniformLocation(program, "uLightView"),
-					cameraPosition: gl.getUniformLocation(program, "uCameraPosition"),
-					lightDirection: gl.getUniformLocation(program, "uLightDirection"),
-					lightIntensity: gl.getUniformLocation(program, "uLightIntensity"),
-					shadowMap: gl.getUniformLocation(program, "uShadowMap"),
-					shadowTexelSize: gl.getUniformLocation(program, "uShadowTexelSize"),
-					shadowsEnabled: gl.getUniformLocation(program, "uShadowsEnabled"),
-					shadowMode: gl.getUniformLocation(program, "uShadowMode"),
-					shadowBias: gl.getUniformLocation(program, "uShadowBias"),
-					shadowNormalBias: gl.getUniformLocation(program, "uShadowNormalBias"),
-					shadowSoftness: gl.getUniformLocation(program, "uShadowSoftness"),
+					projection: shaderUniform(gl, program, "uProjection"),
+					view: shaderUniform(gl, program, "uView"),
+					model: shaderUniform(gl, program, "uModel"),
+					lightProjection: shaderUniform(gl, program, "uLightProjection"),
+					lightView: shaderUniform(gl, program, "uLightView"),
+					cameraPosition: shaderUniform(gl, program, "uCameraPosition"),
+					lightDirection: shaderUniform(gl, program, "uLightDirection"),
+					lightIntensity: shaderUniform(gl, program, "uLightIntensity"),
+					shadowMap: shaderUniform(gl, program, "uShadowMap"),
+					shadowLightViews: shaderUniform(gl, program, "uShadowLightViews[0]"),
+					shadowViewCount: shaderUniform(gl, program, "uShadowViewCount"),
+					shadowAtlasGrid: shaderUniform(gl, program, "uShadowAtlasGrid"),
+					shadowTexelSize: shaderUniform(gl, program, "uShadowTexelSize"),
+					shadowsEnabled: shaderUniform(gl, program, "uShadowsEnabled"),
+					shadowMode: shaderUniform(gl, program, "uShadowMode"),
+					shadowBias: shaderUniform(gl, program, "uShadowBias"),
+					shadowNormalBias: shaderUniform(gl, program, "uShadowNormalBias"),
+					shadowDepthRange: shaderUniform(gl, program, "uShadowDepthRange"),
+					shadowSoftness: shaderUniform(gl, program, "uShadowSoftness"),
+					shadowPenumbraEnabled: shaderUniform(gl, program, "uShadowPenumbraEnabled"),
 					shadowNoiseEnabled: gl.getUniformLocation(
 						program,
 						"uShadowNoiseEnabled",
 					),
-					shadowOrthoSize: gl.getUniformLocation(program, "uShadowOrthoSize"),
-					shadowSamples: gl.getUniformLocation(program, "uShadowSamples"),
+					shadowOrthoSize: shaderUniform(gl, program, "uShadowOrthoSize"),
+					shadowSamples: shaderUniform(gl, program, "uShadowSamples"),
 					shadowCircularFadeEnabled: gl.getUniformLocation(
 						program,
 						"uShadowCircularFadeEnabled",
 					),
-					lambertEnabled: gl.getUniformLocation(program, "uLambertEnabled"),
-					ambientColor: gl.getUniformLocation(program, "uAmbientColor"),
-					ambientIntensity: gl.getUniformLocation(program, "uAmbientIntensity"),
-					rimColor: gl.getUniformLocation(program, "uRimColor"),
-					rimIntensity: gl.getUniformLocation(program, "uRimIntensity"),
-					rimPower: gl.getUniformLocation(program, "uRimPower"),
-					emissionStrength: gl.getUniformLocation(program, "uEmissionStrength"),
-					ssaoEnabled: gl.getUniformLocation(program, "uSsaoEnabled"),
-					ssaoRadius: gl.getUniformLocation(program, "uSsaoRadius"),
-					ssaoIntensity: gl.getUniformLocation(program, "uSsaoIntensity"),
-					ssaoBias: gl.getUniformLocation(program, "uSsaoBias"),
-					ssaoSamples: gl.getUniformLocation(program, "uSsaoSamples"),
-					bloomEnabled: gl.getUniformLocation(program, "uBloomEnabled"),
-					bloomThreshold: gl.getUniformLocation(program, "uBloomThreshold"),
-					bloomIntensity: gl.getUniformLocation(program, "uBloomIntensity"),
-					bloomRadius: gl.getUniformLocation(program, "uBloomRadius"),
-					renderLayer: gl.getUniformLocation(program, "uRenderLayer"),
-					materialPalette: gl.getUniformLocation(program, "uMaterialPalette"),
+					lambertEnabled: shaderUniform(gl, program, "uLambertEnabled"),
+					ambientColor: shaderUniform(gl, program, "uAmbientColor"),
+					ambientIntensity: shaderUniform(gl, program, "uAmbientIntensity"),
+					rimColor: shaderUniform(gl, program, "uRimColor"),
+					rimIntensity: shaderUniform(gl, program, "uRimIntensity"),
+					rimPower: shaderUniform(gl, program, "uRimPower"),
+					emissionStrength: shaderUniform(gl, program, "uEmissionStrength"),
+					ssaoEnabled: shaderUniform(gl, program, "uSsaoEnabled"),
+					ssaoRadius: shaderUniform(gl, program, "uSsaoRadius"),
+					ssaoIntensity: shaderUniform(gl, program, "uSsaoIntensity"),
+					ssaoBias: shaderUniform(gl, program, "uSsaoBias"),
+					ssaoSamples: shaderUniform(gl, program, "uSsaoSamples"),
+					bloomEnabled: shaderUniform(gl, program, "uBloomEnabled"),
+					bloomThreshold: shaderUniform(gl, program, "uBloomThreshold"),
+					bloomIntensity: shaderUniform(gl, program, "uBloomIntensity"),
+					bloomRadius: shaderUniform(gl, program, "uBloomRadius"),
+					renderLayer: shaderUniform(gl, program, "uRenderLayer"),
+					materialPalette: shaderUniform(gl, program, "uMaterialPalette"),
 					materialProperties: gl.getUniformLocation(
 						program,
 						"uMaterialProperties",
@@ -1692,9 +1998,9 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					normal: gl.getAttribLocation(program, "aNormal"),
 				},
 				uniforms: {
-					projection: gl.getUniformLocation(program, "uProjection"),
-					view: gl.getUniformLocation(program, "uView"),
-					model: gl.getUniformLocation(program, "uModel"),
+					projection: shaderUniform(gl, program, "uProjection"),
+					view: shaderUniform(gl, program, "uView"),
+					model: shaderUniform(gl, program, "uModel"),
 				},
 			};
 		}
@@ -1711,9 +2017,9 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					position: gl.getAttribLocation(program, "aPosition"),
 				},
 				uniforms: {
-					projection: gl.getUniformLocation(program, "uProjection"),
-					view: gl.getUniformLocation(program, "uView"),
-					model: gl.getUniformLocation(program, "uModel"),
+					projection: shaderUniform(gl, program, "uProjection"),
+					view: shaderUniform(gl, program, "uView"),
+					model: shaderUniform(gl, program, "uModel"),
 				},
 			};
 		}
@@ -1730,15 +2036,15 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					position: gl.getAttribLocation(program, "aPosition"),
 				},
 				uniforms: {
-					normalTexture: gl.getUniformLocation(program, "uGBuffer"),
-					depthTexture: gl.getUniformLocation(program, "uDepth"),
-					texel: gl.getUniformLocation(program, "uTexel"),
-					projection: gl.getUniformLocation(program, "uProjection"),
-					inverseProjection: gl.getUniformLocation(program, "uInvProjection"),
-					radius: gl.getUniformLocation(program, "uRadius"),
-					intensity: gl.getUniformLocation(program, "uIntensity"),
-					bias: gl.getUniformLocation(program, "uBias"),
-					samples: gl.getUniformLocation(program, "uSamples"),
+					normalTexture: shaderUniform(gl, program, "uGBuffer"),
+					depthTexture: shaderUniform(gl, program, "uDepth"),
+					texel: shaderUniform(gl, program, "uTexel"),
+					projection: shaderUniform(gl, program, "uProjection"),
+					inverseProjection: shaderUniform(gl, program, "uInvProjection"),
+					radius: shaderUniform(gl, program, "uRadius"),
+					intensity: shaderUniform(gl, program, "uIntensity"),
+					bias: shaderUniform(gl, program, "uBias"),
+					samples: shaderUniform(gl, program, "uSamples"),
 				},
 			};
 		}
@@ -1755,8 +2061,8 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					position: gl.getAttribLocation(program, "aPosition"),
 				},
 				uniforms: {
-					scene: gl.getUniformLocation(program, "uScene"),
-					threshold: gl.getUniformLocation(program, "uThreshold"),
+					scene: shaderUniform(gl, program, "uScene"),
+					threshold: shaderUniform(gl, program, "uThreshold"),
 				},
 			};
 		}
@@ -1773,10 +2079,10 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					position: gl.getAttribLocation(program, "aPosition"),
 				},
 				uniforms: {
-					bloom: gl.getUniformLocation(program, "uBloom"),
-					texel: gl.getUniformLocation(program, "uTexel"),
-					direction: gl.getUniformLocation(program, "uDirection"),
-					radius: gl.getUniformLocation(program, "uRadius"),
+					bloom: shaderUniform(gl, program, "uBloom"),
+					texel: shaderUniform(gl, program, "uTexel"),
+					direction: shaderUniform(gl, program, "uDirection"),
+					radius: shaderUniform(gl, program, "uRadius"),
 				},
 			};
 		}
@@ -1793,16 +2099,16 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					position: gl.getAttribLocation(program, "aPosition"),
 				},
 				uniforms: {
-					scene: gl.getUniformLocation(program, "uScene"),
-					normalTexture: gl.getUniformLocation(program, "uGBuffer"),
-					depthTexture: gl.getUniformLocation(program, "uDepth"),
-					ssao: gl.getUniformLocation(program, "uSsao"),
-					bloom: gl.getUniformLocation(program, "uBloom"),
-					ssaoEnabled: gl.getUniformLocation(program, "uSsaoEnabled"),
-					ssaoIntensity: gl.getUniformLocation(program, "uSsaoIntensity"),
-					bloomEnabled: gl.getUniformLocation(program, "uBloomEnabled"),
-					bloomIntensity: gl.getUniformLocation(program, "uBloomIntensity"),
-					renderLayer: gl.getUniformLocation(program, "uRenderLayer"),
+					scene: shaderUniform(gl, program, "uScene"),
+					normalTexture: shaderUniform(gl, program, "uGBuffer"),
+					depthTexture: shaderUniform(gl, program, "uDepth"),
+					ssao: shaderUniform(gl, program, "uSsao"),
+					bloom: shaderUniform(gl, program, "uBloom"),
+					ssaoEnabled: shaderUniform(gl, program, "uSsaoEnabled"),
+					ssaoIntensity: shaderUniform(gl, program, "uSsaoIntensity"),
+					bloomEnabled: shaderUniform(gl, program, "uBloomEnabled"),
+					bloomIntensity: shaderUniform(gl, program, "uBloomIntensity"),
+					renderLayer: shaderUniform(gl, program, "uRenderLayer"),
 				},
 			};
 		}
@@ -1835,18 +2141,21 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 			meshes: readonly MeshDrawCommand[],
 			lightProjection: Mat4,
 			lightView: Mat4,
+			sampleIndex: number,
+			atlasGrid: number,
 		) => {
 			gl.useProgram(program.program);
 			gl.activeTexture(gl.TEXTURE0);
 			gl.bindTexture(gl.TEXTURE_2D, null);
 			gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.framebuffer);
-			gl.viewport(0, 0, shadow.size, shadow.size);
-			gl.clearColor(0, 0, 0, 0);
+			const tileSize = shadow.size / atlasGrid;
+			gl.viewport((sampleIndex % atlasGrid) * tileSize, Math.floor(sampleIndex / atlasGrid) * tileSize, tileSize, tileSize);
+			gl.clearColor(1, 1, 1, 1);
 			gl.clearDepth(1);
 			gl.enable(gl.DEPTH_TEST);
 			enableBackfaceCulling(gl);
 			gl.depthMask(true);
-			gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+			if (sampleIndex === 0) gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
 			if (program.uniforms.lightProjection) {
 				gl.uniformMatrix4fv(
@@ -1863,9 +2172,77 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				if (program.uniforms.model) {
 					gl.uniformMatrix4fv(program.uniforms.model, false, modelMatrix);
 				}
-				bindAttribute(gl, program.attributes.position, buffers.position, 3);
-				gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.indices);
-				gl.drawElements(gl.TRIANGLES, buffers.indexCount, buffers.indexType, 0);
+				if (buffers.shadowVertexCount === undefined && buffers.sourceMesh) {
+					let geometry: IndexedShadowGeometry & { indexVersion?: number };
+					if (buffers.sourceMesh.usage === "dynamic") {
+						let stream = dynamicShadowCacheRef.current.get(buffers.sourceMesh.indices);
+						if (!stream) {
+							stream = { workspace: new ShadowWorkspace() };
+							dynamicShadowCacheRef.current.set(buffers.sourceMesh.indices, stream);
+						}
+						if (stream.mesh !== buffers.sourceMesh) {
+							stream.geometry = buildIndexedShadowGeometry(buffers.sourceMesh, stream.workspace);
+							stream.mesh = buffers.sourceMesh;
+						}
+						geometry = stream.geometry!;
+					} else {
+						let cached = shadowGeometryCacheRef.current.get(buffers.sourceMesh);
+						if (!cached) {
+							const patches = buildIndexedShadowGeometry(buffers.sourceMesh);
+							cached = indexShadowGeometry(patches.positions, patches.indices);
+							shadowGeometryCacheRef.current.set(buffers.sourceMesh, cached);
+						}
+						geometry = cached;
+					}
+					let { indices } = geometry;
+					let positions = geometry.positions;
+					let indexType: number | undefined = gl.UNSIGNED_SHORT;
+					if (indices instanceof Uint32Array) {
+						try { indexType = getUint32IndexType(gl); }
+						catch {
+							let max = 0;
+							for (const index of indices) max = Math.max(max, index);
+							if (max <= 65535) {
+								indices = new Uint16Array(indices);
+								indexType = gl.UNSIGNED_SHORT;
+							} else {
+								indexType = undefined;
+								positions = new Float32Array(indices.length * 3);
+								indices.forEach((index, i) => positions.set(geometry!.positions.subarray(index * 3, index * 3 + 3), i * 3));
+							}
+						}
+					}
+					buffers.shadowVertexCount = 0;
+					if (indices.length > buffers.indexCount) {
+						buffers.shadowPosition = buffers.shadowPosition || gl.createBuffer() || undefined;
+						if (!buffers.shadowPosition) throw new Error("Unable to create shadow geometry buffer");
+						buffers.shadowPositionCapacity = uploadBufferView(gl, gl.ARRAY_BUFFER,
+							buffers.shadowPosition, positions, buffers.sourceMesh.usage === "dynamic" ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW,
+							buffers.shadowPositionCapacity || 0);
+						buffers.shadowIndices = buffers.shadowIndices || gl.createBuffer() || undefined;
+						if (!buffers.shadowIndices) throw new Error("Unable to create shadow index buffer");
+						buffers.shadowIndexType = indexType;
+						if (indexType !== undefined && (buffers.shadowIndexSource !== indices || buffers.shadowIndexVersion !== geometry.indexVersion)) {
+							buffers.shadowIndexCapacity = uploadBufferView(gl, gl.ELEMENT_ARRAY_BUFFER,
+								buffers.shadowIndices, indices, buffers.sourceMesh.usage === "dynamic" ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW,
+								buffers.shadowIndexCapacity || 0);
+							buffers.shadowIndexSource = indices;
+							buffers.shadowIndexVersion = geometry.indexVersion;
+						}
+						buffers.shadowVertexCount = indices.length;
+					}
+				}
+				if (buffers.shadowPosition && buffers.shadowVertexCount) {
+					bindAttribute(gl, program.attributes.position, buffers.shadowPosition, 3);
+					if (buffers.shadowIndexType !== undefined) {
+						gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.shadowIndices!);
+						gl.drawElements(gl.TRIANGLES, buffers.shadowVertexCount, buffers.shadowIndexType, 0);
+					} else gl.drawArrays(gl.TRIANGLES, 0, buffers.shadowVertexCount);
+				} else {
+					bindAttribute(gl, program.attributes.position, buffers.position, 3);
+					gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.indices);
+					drawMeshBuffers(gl, buffers);
+				}
 			};
 
 			meshes.forEach((mesh) => draw(mesh.buffers, mesh.model));
@@ -1881,13 +2258,15 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 			width: number,
 			height: number,
 			filter: number = gl.LINEAR,
+			hdr = false,
 		): ColorTarget => {
 			const existing = targetRef.current;
 			if (
 				existing &&
 				existing.width === width &&
 				existing.height === height &&
-				existing.filter === filter
+				existing.filter === filter &&
+			existing.hdr === hdr
 			) {
 				return existing;
 			}
@@ -1896,7 +2275,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				gl.deleteTexture(existing.texture);
 				gl.deleteRenderbuffer(existing.renderbuffer);
 			}
-			const created = createColorTarget(gl, width, height, filter);
+			const created = createColorTarget(gl, width, height, filter, hdr);
 			targetRef.current = created;
 			return created;
 		},
@@ -2055,7 +2434,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 			const ssaoBias = rendering?.ssaoBias ?? 0.002;
 			const ssaoSamples = Math.max(1, Math.floor(rendering?.ssaoSamples ?? 16));
 			const bloomEnabled = rendering?.bloomEnabled ?? false;
-			const bloomThreshold = clamp01(rendering?.bloomThreshold ?? 0.7);
+			const bloomThreshold = Math.max(0, rendering?.bloomThreshold ?? 0.7);
 			const bloomIntensity = Math.max(0, rendering?.bloomIntensity ?? 0.3);
 			const bloomRadius = Math.max(0, rendering?.bloomRadius ?? 3.0);
 			const ambientColor = rendering?.ambientColor ?? [1, 1, 1];
@@ -2094,6 +2473,8 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 						sceneTargetRef,
 						scaledWidth,
 						scaledHeight,
+						gl.LINEAR,
+						activeBloom,
 					);
 			const normalTarget = needsGBuffer
 				? ensureColorTarget(
@@ -2119,27 +2500,35 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 			const bloomWidth = Math.max(1, Math.floor(postProcessWidth / 2));
 			const bloomHeight = Math.max(1, Math.floor(postProcessHeight / 2));
 			const bloomA = needsBloom
-				? ensureColorTarget(gl, bloomARef, bloomWidth, bloomHeight)
+				? ensureColorTarget(gl, bloomARef, bloomWidth, bloomHeight, gl.LINEAR, true)
 				: null;
 			const bloomB = needsBloom
-				? ensureColorTarget(gl, bloomBRef, bloomWidth, bloomHeight)
+				? ensureColorTarget(gl, bloomBRef, bloomWidth, bloomHeight, gl.LINEAR, true)
 				: null;
 			const bloomC = needsBloom
-				? ensureColorTarget(gl, bloomCRef, bloomWidth, bloomHeight)
+				? ensureColorTarget(gl, bloomCRef, bloomWidth, bloomHeight, gl.LINEAR, true)
 				: null;
 
-			const requestedShadowSize = Math.max(
-				128,
-				Math.floor(rendering?.shadowMapSize ?? DEFAULT_SHADOW_MAP_SIZE),
-			);
+			const shadowViewCount = !getRenderCapabilities(gl).compact && shadowsEnabled && shadowMode === "soft" && shadowSoftness > 0
+				? 9 : 1;
+			const shadowAtlasGrid = Math.ceil(Math.sqrt(shadowViewCount));
+			const maximumAtlasSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+			const shadowTileSize = Math.max(1, Math.min(
+				Math.max(128, Math.floor(rendering?.shadowMapSize ?? DEFAULT_SHADOW_MAP_SIZE)),
+				Math.floor(maximumAtlasSize / shadowAtlasGrid),
+			));
+			const requestedShadowSize = shadowTileSize * shadowAtlasGrid;
 			if (shadowResources.size !== requestedShadowSize) {
-				gl.deleteFramebuffer(shadowResources.framebuffer);
-				gl.deleteTexture(shadowResources.texture);
-				gl.deleteRenderbuffer(shadowResources.renderbuffer);
-				shadowResourcesRef.current = createShadowResources(
-					gl,
-					requestedShadowSize,
-				);
+				// Reuse alternating hard/soft atlases across renderer surfaces.
+				const spare = spareShadowResourcesRef.current;
+				if (spare && spare.size !== requestedShadowSize) {
+					gl.deleteFramebuffer(spare.framebuffer);
+					gl.deleteTexture(spare.texture);
+					gl.deleteRenderbuffer(spare.renderbuffer);
+				}
+				shadowResourcesRef.current = spare?.size === requestedShadowSize
+					? spare : createShadowResources(gl, requestedShadowSize);
+				spareShadowResourcesRef.current = shadowResources;
 			}
 			const activeShadowResources = shadowResourcesRef.current;
 			if (!activeShadowResources) return;
@@ -2218,15 +2607,27 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				Math.abs(shadowViewDirection[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1],
 			);
 
+			const sourceDistance = Math.max(0.001, Math.hypot(
+				lightPosition[0] - configuredLightTarget[0], lightPosition[1] - configuredLightTarget[1], lightPosition[2] - configuredLightTarget[2]));
+			const shadowViews = shadowLightDirections(shadowViewDirection, shadowViewCount,
+				shadowMode === "soft" ? Math.max(0, shadowSoftness) : 0).map(direction => {
+				const position = configuredLightTarget.map((value, axis) => value + direction[axis] * sourceDistance) as [number, number, number];
+				return lookAt(position, configuredLightTarget, Math.abs(direction[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1]);
+			});
 			if (shadowsEnabled) {
-				drawShadowPass(
-					gl,
-					shadowProgram,
-					activeShadowResources,
-					meshDrawCommands,
-					lightProjection,
-					lightView,
-				);
+				// Camera/view-only changes do not affect light-space depth. The cache
+				// belongs to the actual texture, so another viewport cannot reuse
+				// stale contents after overwriting the shared atlas.
+				const transforms = JSON.stringify([shadowAtlasGrid, Array.from(lightProjection),
+					shadowViews.map(view => Array.from(view)), meshDrawCommands.map(mesh => Array.from(mesh.model))]);
+				const content = activeShadowResources.content;
+				const unchanged = content?.transforms === transforms && content.meshes.length === requestMeshes.length &&
+					content.meshes.every((mesh, i) => mesh === requestMeshes[i]);
+				if (!unchanged) {
+					shadowViews.forEach((view, index) => drawShadowPass(gl, shadowProgram, activeShadowResources,
+						meshDrawCommands, lightProjection, view, index, shadowAtlasGrid));
+					activeShadowResources.content = { meshes: [...requestMeshes], transforms };
+				}
 			}
 
 			gl.useProgram(mainProgram.program);
@@ -2276,10 +2677,10 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				);
 			}
 			if (mainProgram.uniforms.lightIntensity) {
-				gl.uniform1f(mainProgram.uniforms.lightIntensity, lightIntensity);
+				uniformFloat(gl, mainProgram.uniforms.lightIntensity, lightIntensity);
 			}
 			if (mainProgram.uniforms.shadowsEnabled) {
-				gl.uniform1f(
+				uniformFloat(gl,
 					mainProgram.uniforms.shadowsEnabled,
 					shadowsEnabled ? 1 : 0,
 				);
@@ -2291,22 +2692,28 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				);
 			}
 			if (mainProgram.uniforms.shadowBias) {
-				gl.uniform1f(mainProgram.uniforms.shadowBias, shadowBias);
+				uniformFloat(gl, mainProgram.uniforms.shadowBias, shadowBias);
+			}
+			if (mainProgram.uniforms.shadowDepthRange) {
+				uniformFloat(gl, mainProgram.uniforms.shadowDepthRange, shadowFar - shadowNear);
 			}
 			if (mainProgram.uniforms.shadowNormalBias) {
-				gl.uniform1f(mainProgram.uniforms.shadowNormalBias, shadowNormalBias);
+				uniformFloat(gl, mainProgram.uniforms.shadowNormalBias, shadowNormalBias);
 			}
 			if (mainProgram.uniforms.shadowSoftness) {
-				gl.uniform1f(mainProgram.uniforms.shadowSoftness, shadowSoftness);
+				uniformFloat(gl, mainProgram.uniforms.shadowSoftness, shadowSoftness);
+			}
+			if (mainProgram.uniforms.shadowPenumbraEnabled) {
+				uniformFloat(gl, mainProgram.uniforms.shadowPenumbraEnabled, rendering?.shadowPenumbraEnabled === true ? 1 : 0);
 			}
 			if (mainProgram.uniforms.shadowNoiseEnabled) {
-				gl.uniform1f(
+				uniformFloat(gl,
 					mainProgram.uniforms.shadowNoiseEnabled,
 					shadowNoiseEnabled ? 1 : 0,
 				);
 			}
 			if (mainProgram.uniforms.shadowOrthoSize) {
-				gl.uniform1f(
+				uniformFloat(gl,
 					mainProgram.uniforms.shadowOrthoSize,
 					shadowOrthoReferenceSize,
 				);
@@ -2315,13 +2722,13 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				gl.uniform1i(mainProgram.uniforms.shadowSamples, shadowSamples);
 			}
 			if (mainProgram.uniforms.shadowCircularFadeEnabled) {
-				gl.uniform1f(
+				uniformFloat(gl,
 					mainProgram.uniforms.shadowCircularFadeEnabled,
 					shadowCircularFadeEnabled ? 1 : 0,
 				);
 			}
 			if (mainProgram.uniforms.lambertEnabled) {
-				gl.uniform1f(mainProgram.uniforms.lambertEnabled, rendering?.lambertEnabled === false ? 0 : 1);
+				uniformFloat(gl, mainProgram.uniforms.lambertEnabled, rendering?.lambertEnabled === false ? 0 : 1);
 			}
 			if (mainProgram.uniforms.ambientColor) {
 				gl.uniform3f(
@@ -2332,7 +2739,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				);
 			}
 			if (mainProgram.uniforms.ambientIntensity) {
-				gl.uniform1f(mainProgram.uniforms.ambientIntensity, ambientIntensity);
+				uniformFloat(gl, mainProgram.uniforms.ambientIntensity, ambientIntensity);
 			}
 			if (mainProgram.uniforms.rimColor) {
 				gl.uniform3f(
@@ -2343,40 +2750,40 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				);
 			}
 			if (mainProgram.uniforms.rimIntensity) {
-				gl.uniform1f(mainProgram.uniforms.rimIntensity, rimIntensity);
+				uniformFloat(gl, mainProgram.uniforms.rimIntensity, rimIntensity);
 			}
 			if (mainProgram.uniforms.rimPower) {
-				gl.uniform1f(mainProgram.uniforms.rimPower, rimPower);
+				uniformFloat(gl, mainProgram.uniforms.rimPower, rimPower);
 			}
 			if (mainProgram.uniforms.emissionStrength) {
-				gl.uniform1f(mainProgram.uniforms.emissionStrength, emissionStrength);
+				uniformFloat(gl, mainProgram.uniforms.emissionStrength, emissionStrength);
 			}
 			if (mainProgram.uniforms.ssaoEnabled) {
-				gl.uniform1f(mainProgram.uniforms.ssaoEnabled, ssaoEnabled ? 1 : 0);
+				uniformFloat(gl, mainProgram.uniforms.ssaoEnabled, ssaoEnabled ? 1 : 0);
 			}
 			if (mainProgram.uniforms.ssaoRadius) {
-				gl.uniform1f(mainProgram.uniforms.ssaoRadius, ssaoRadius);
+				uniformFloat(gl, mainProgram.uniforms.ssaoRadius, ssaoRadius);
 			}
 			if (mainProgram.uniforms.ssaoIntensity) {
-				gl.uniform1f(mainProgram.uniforms.ssaoIntensity, ssaoIntensity);
+				uniformFloat(gl, mainProgram.uniforms.ssaoIntensity, ssaoIntensity);
 			}
 			if (mainProgram.uniforms.ssaoBias) {
-				gl.uniform1f(mainProgram.uniforms.ssaoBias, ssaoBias);
+				uniformFloat(gl, mainProgram.uniforms.ssaoBias, ssaoBias);
 			}
 			if (mainProgram.uniforms.ssaoSamples) {
 				gl.uniform1i(mainProgram.uniforms.ssaoSamples, ssaoSamples);
 			}
 			if (mainProgram.uniforms.bloomEnabled) {
-				gl.uniform1f(mainProgram.uniforms.bloomEnabled, bloomEnabled ? 1 : 0);
+				uniformFloat(gl, mainProgram.uniforms.bloomEnabled, bloomEnabled ? 1 : 0);
 			}
 			if (mainProgram.uniforms.bloomThreshold) {
-				gl.uniform1f(mainProgram.uniforms.bloomThreshold, bloomThreshold);
+				uniformFloat(gl, mainProgram.uniforms.bloomThreshold, bloomThreshold);
 			}
 			if (mainProgram.uniforms.bloomIntensity) {
-				gl.uniform1f(mainProgram.uniforms.bloomIntensity, bloomIntensity);
+				uniformFloat(gl, mainProgram.uniforms.bloomIntensity, bloomIntensity);
 			}
 			if (mainProgram.uniforms.bloomRadius) {
-				gl.uniform1f(mainProgram.uniforms.bloomRadius, bloomRadius);
+				uniformFloat(gl, mainProgram.uniforms.bloomRadius, bloomRadius);
 			}
 			if (mainProgram.uniforms.renderLayer) {
 				const mainRenderLayer =
@@ -2403,15 +2810,20 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				);
 			}
 
+			if (mainProgram.uniforms.shadowLightViews) {
+				gl.uniformMatrix4fv(mainProgram.uniforms.shadowLightViews, false, new Float32Array(shadowViews.flatMap(view => Array.from(view))));
+			}
+			if (mainProgram.uniforms.shadowViewCount) gl.uniform1i(mainProgram.uniforms.shadowViewCount, shadowViews.length);
+			if (mainProgram.uniforms.shadowAtlasGrid) uniformFloat(gl, mainProgram.uniforms.shadowAtlasGrid, shadowAtlasGrid);
 			if (mainProgram.uniforms.shadowMap) {
 				gl.activeTexture(gl.TEXTURE0);
 				gl.bindTexture(gl.TEXTURE_2D, activeShadowResources.texture);
 				gl.uniform1i(mainProgram.uniforms.shadowMap, 0);
 			}
 			if (mainProgram.uniforms.shadowTexelSize) {
-				gl.uniform1f(
+				uniformFloat(gl,
 					mainProgram.uniforms.shadowTexelSize,
-					1 / activeShadowResources.size,
+					1 / shadowTileSize,
 				);
 			}
 
@@ -2424,7 +2836,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 				bindAttribute(gl, mainProgram.attributes.color, buffers.color, 4);
 				bindAttribute(gl, mainProgram.attributes.material, buffers.material, 1);
 				gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.indices);
-				gl.drawElements(gl.TRIANGLES, buffers.indexCount, buffers.indexType, 0);
+				drawMeshBuffers(gl, buffers);
 			};
 
 			meshDrawCommands.forEach((mesh) => drawMain(mesh.buffers, mesh.model));
@@ -2465,7 +2877,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					bindAttribute(gl, normalProgram.attributes.position, mesh.buffers.position, 3);
 					bindAttribute(gl, normalProgram.attributes.normal, mesh.buffers.normal, 3);
 					gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.buffers.indices);
-					gl.drawElements(gl.TRIANGLES, mesh.buffers.indexCount, mesh.buffers.indexType, 0);
+					drawMeshBuffers(gl, mesh.buffers);
 				});
 
 				gl.useProgram(depthProgram.program);
@@ -2493,7 +2905,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					}
 					bindAttribute(gl, depthProgram.attributes.position, mesh.buffers.position, 3);
 					gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.buffers.indices);
-					gl.drawElements(gl.TRIANGLES, mesh.buffers.indexCount, mesh.buffers.indexType, 0);
+					drawMeshBuffers(gl, mesh.buffers);
 				});
 				}
 
@@ -2528,16 +2940,16 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					);
 				}
 				if (ssaoProgram.uniforms.radius) {
-					gl.uniform1f(ssaoProgram.uniforms.radius, ssaoRadius);
+					uniformFloat(gl, ssaoProgram.uniforms.radius, ssaoRadius);
 				}
 				if (ssaoProgram.uniforms.intensity) {
-					gl.uniform1f(ssaoProgram.uniforms.intensity, ssaoIntensity);
+					uniformFloat(gl, ssaoProgram.uniforms.intensity, ssaoIntensity);
 				}
 				if (ssaoProgram.uniforms.bias) {
-					gl.uniform1f(ssaoProgram.uniforms.bias, ssaoBias);
+					uniformFloat(gl, ssaoProgram.uniforms.bias, ssaoBias);
 				}
 				if (ssaoProgram.uniforms.samples) {
-					gl.uniform1f(ssaoProgram.uniforms.samples, ssaoSamples);
+					uniformFloat(gl, ssaoProgram.uniforms.samples, ssaoSamples);
 				}
 				if (ssaoProgram.uniforms.projection) {
 					gl.uniformMatrix4fv(
@@ -2574,7 +2986,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					gl.uniform1i(bloomExtractProgram.uniforms.scene, 2);
 				}
 				if (bloomExtractProgram.uniforms.threshold) {
-					gl.uniform1f(bloomExtractProgram.uniforms.threshold, bloomThreshold);
+					uniformFloat(gl, bloomExtractProgram.uniforms.threshold, bloomThreshold);
 				}
 				drawFullscreen(
 					gl,
@@ -2596,7 +3008,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 					);
 				}
 				if (bloomBlurProgram.uniforms.radius) {
-					gl.uniform1f(bloomBlurProgram.uniforms.radius, bloomRadius);
+					uniformFloat(gl, bloomBlurProgram.uniforms.radius, bloomRadius);
 				}
 				if (bloomBlurProgram.uniforms.direction) {
 					gl.bindFramebuffer(gl.FRAMEBUFFER, bloomB.framebuffer);
@@ -2628,53 +3040,53 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 			gl.clear(gl.COLOR_BUFFER_BIT);
 			gl.useProgram(composeProgram.program);
 
-			gl.activeTexture(gl.TEXTURE4);
+			gl.activeTexture(gl.TEXTURE0);
 			gl.bindTexture(gl.TEXTURE_2D, sceneTarget.texture);
 			if (composeProgram.uniforms.scene) {
-				gl.uniform1i(composeProgram.uniforms.scene, 4);
+				gl.uniform1i(composeProgram.uniforms.scene, 0);
 			}
 
 			const normalTexture = normalTarget
 				? normalTarget.texture
 				: sceneTarget.texture;
-			gl.activeTexture(gl.TEXTURE5);
+			gl.activeTexture(gl.TEXTURE1);
 			gl.bindTexture(gl.TEXTURE_2D, normalTexture);
 			if (composeProgram.uniforms.normalTexture) {
-				gl.uniform1i(composeProgram.uniforms.normalTexture, 5);
+				gl.uniform1i(composeProgram.uniforms.normalTexture, 1);
 			}
 
 			const depthTexture = depthTarget
 				? depthTarget.texture
 				: sceneTarget.texture;
-			gl.activeTexture(gl.TEXTURE6);
+			gl.activeTexture(gl.TEXTURE2);
 			gl.bindTexture(gl.TEXTURE_2D, depthTexture);
 			if (composeProgram.uniforms.depthTexture) {
-				gl.uniform1i(composeProgram.uniforms.depthTexture, 6);
+				gl.uniform1i(composeProgram.uniforms.depthTexture, 2);
 			}
 
 			const ssaoTexture = ssaoTarget ? ssaoTarget.texture : sceneTarget.texture;
-			gl.activeTexture(gl.TEXTURE7);
+			gl.activeTexture(gl.TEXTURE3);
 			gl.bindTexture(gl.TEXTURE_2D, ssaoTexture);
 			if (composeProgram.uniforms.ssao) {
-				gl.uniform1i(composeProgram.uniforms.ssao, 7);
+				gl.uniform1i(composeProgram.uniforms.ssao, 3);
 			}
 
-			gl.activeTexture(gl.TEXTURE8);
+			gl.activeTexture(gl.TEXTURE4);
 			gl.bindTexture(gl.TEXTURE_2D, finalBloomTexture || sceneTarget.texture);
 			if (composeProgram.uniforms.bloom) {
-				gl.uniform1i(composeProgram.uniforms.bloom, 8);
+				gl.uniform1i(composeProgram.uniforms.bloom, 4);
 			}
 			if (composeProgram.uniforms.ssaoEnabled) {
-				gl.uniform1f(composeProgram.uniforms.ssaoEnabled, activeSsao ? 1 : 0);
+				uniformFloat(gl, composeProgram.uniforms.ssaoEnabled, activeSsao ? 1 : 0);
 			}
 			if (composeProgram.uniforms.ssaoIntensity) {
-				gl.uniform1f(composeProgram.uniforms.ssaoIntensity, ssaoIntensity);
+				uniformFloat(gl, composeProgram.uniforms.ssaoIntensity, ssaoIntensity);
 			}
 			if (composeProgram.uniforms.bloomEnabled) {
-				gl.uniform1f(composeProgram.uniforms.bloomEnabled, activeBloom ? 1 : 0);
+				uniformFloat(gl, composeProgram.uniforms.bloomEnabled, activeBloom ? 1 : 0);
 			}
 			if (composeProgram.uniforms.bloomIntensity) {
-				gl.uniform1f(composeProgram.uniforms.bloomIntensity, bloomIntensity);
+				uniformFloat(gl, composeProgram.uniforms.bloomIntensity, bloomIntensity);
 			}
 			if (composeProgram.uniforms.renderLayer) {
 				gl.uniform1i(composeProgram.uniforms.renderLayer, renderLayer);
@@ -2770,7 +3182,13 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 	const release = useCallback((targetCanvas: HTMLCanvasElement) => {
 		dirtyCanvasSetRef.current.delete(targetCanvas);
 		canvasRuntimeMapRef.current.delete(targetCanvas);
-	}, []);
+		contextStatesRef.current.delete(targetCanvas);
+		if (activeCanvasRef.current === targetCanvas) {
+			activeCanvasRef.current = null;
+			glRef.current = null;
+			resetGLResources(false);
+		}
+	}, [resetGLResources]);
 
 	useEffect(
 		() => () => {
@@ -2781,6 +3199,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 			flushHandleRef.current = null;
 			dirtyCanvasSetRef.current.clear();
 			canvasRuntimeMapRef.current.clear();
+			contextStatesRef.current.clear();
 
 			// Do not delete live GL objects here; React strict-mode teardown can race
 			// with queued frames and trigger INVALID_OPERATION on deleted handles.
@@ -2792,6 +3211,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 			bloomBRef.current = null;
 			bloomCRef.current = null;
 			shadowResourcesRef.current = null;
+			spareShadowResourcesRef.current = null;
 			fullscreenQuadRef.current = null;
 			mainProgramRef.current = null;
 			shadowProgramRef.current = null;

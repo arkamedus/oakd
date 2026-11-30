@@ -32,7 +32,7 @@ export const Variations: Story = {
             "disabled",
           ] as const
         ).map((variant) => (
-          <Pill key={variant} variant={variant}>
+          <Pill key={variant} variant={variant} icon="Plus">
             <Paragraph>{variant}</Paragraph>
           </Pill>
         ))}

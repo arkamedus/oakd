@@ -7,6 +7,8 @@ const IconBase: React.FC<IconProps> = ({
 	size = "default",
 	className = "",
 	spin = false,
+	flipH = false,
+	flipV = false,
 	rotation = 0,
 	src,
 	preserveColor = false,
@@ -26,14 +28,19 @@ const IconBase: React.FC<IconProps> = ({
 	const imageUrl = `url(${JSON.stringify(resolvedSrc)})`;
 	const baseClass =
 		`oakd standardized-reset standardized-text icon icon-${size} ${className} ${spin ? "spin" : ""}`.trim();
+	const flipStyle: React.CSSProperties = flipH || flipV
+		? { scale: `${flipH ? -1 : 1} ${flipV ? -1 : 1}` }
+		: {};
 	const recolorStyle: React.CSSProperties = {
 		...style,
+		...flipStyle,
 		backgroundColor: style?.color || "currentColor",
 		mask: `${imageUrl} no-repeat center/contain`,
 		WebkitMask: `${imageUrl} no-repeat center/contain`,
 	};
 	const preserveColorStyle: React.CSSProperties = {
 		...style,
+		...flipStyle,
 		backgroundColor: "transparent",
 		backgroundImage: imageUrl,
 		backgroundRepeat: "no-repeat",

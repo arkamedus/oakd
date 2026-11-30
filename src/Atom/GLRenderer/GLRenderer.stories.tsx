@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Meta, StoryObj } from "@storybook/react";
 import GLRenderer from "./GLRenderer";
 import GLContextProvider from "../GLContextProvider/GLContextProvider";
@@ -380,7 +380,9 @@ export const SharedRenderers: Story = {
 };
 
 export const MeshQuality: Story = {
+  parameters: { layout: "fullscreen" },
   render: () => {
+    const [pixelRatio, setPixelRatio] = useState<number | "default">("default");
     const lowQualityMesh = useMemo(
       () => oakMToMeshData(qualityGridScene(0), { meshQuality: 0 }),
       [],
@@ -392,46 +394,48 @@ export const MeshQuality: Story = {
 
     return (
       <GLContextProvider>
-        <Row gap wide>
-          <Col xs={24} md={12}>
-            <GLRenderer
-              mesh={lowQualityMesh}
-              height={260}
-              autoRotate={false}
-              cameraOrbitSpeed={0.1}
-              cameraDistance={4.2}
-              rendering={{
-                pixelRatio: "default",
-                maxFPS: 60,
-                shadowMapSize: 1024,
-                meshQuality: 0,
-                shadowMapSize: 128,
-                shadowSoftness: 8.0,
-                shadowSamples: 8,
-                shadowOrthoSize: 2,
-              }}
-            />
-          </Col>
-          <Col xs={24} md={12}>
-            <GLRenderer
-              mesh={highQualityMesh}
-              height={260}
-              autoRotate={false}
-              cameraOrbitSpeed={0.1}
-              cameraDistance={4.2}
-              rendering={{
-                pixelRatio: "default",
-                maxFPS: 60,
-                shadowMapSize: 1024,
-                meshQuality: 1,
-                shadowMapSize: 128,
-                shadowSoftness: 8.0,
-                shadowSamples: 8,
-                shadowOrthoSize: 2,
-              }}
-            />
-          </Col>
-        </Row>
+        <Page fixed>
+          <Content pad><Select aria-label="DPR" value={pixelRatio} onChange={setPixelRatio}
+            options={(["default", 1, 1.5, 2] as const).map(value => ({ value, element: <Paragraph>DPR {value === "default" ? "Native" : value}</Paragraph> }))} /></Content>
+          <Row gap wide grow fill>
+            <Col xs={12}>
+              <GLRenderer
+                mesh={lowQualityMesh}
+                wide grow fill
+                autoRotate={false}
+                cameraOrbitSpeed={0.1}
+                cameraDistance={4.2}
+                rendering={{
+                  pixelRatio,
+                  maxFPS: 60,
+                  meshQuality: 0,
+                  shadowMapSize: 128,
+                  shadowSoftness: 8.0,
+                  shadowSamples: 8,
+                  shadowOrthoSize: 2,
+                }}
+              />
+            </Col>
+            <Col xs={12}>
+              <GLRenderer
+                mesh={highQualityMesh}
+                wide grow fill
+                autoRotate={false}
+                cameraOrbitSpeed={0.1}
+                cameraDistance={4.2}
+                rendering={{
+                  pixelRatio,
+                  maxFPS: 60,
+                  meshQuality: 1,
+                  shadowMapSize: 128,
+                  shadowSoftness: 8.0,
+                  shadowSamples: 8,
+                  shadowOrthoSize: 2,
+                }}
+              />
+            </Col>
+          </Row>
+        </Page>
       </GLContextProvider>
     );
   },
@@ -1028,5 +1032,229 @@ export const Cornell: Story = {
         </Page>
       </GLContextProvider>
     );
+  },
+};
+
+export const SmoothLowPolyShadows: Story = {
+  parameters: { layout: "fullscreen" },
+  render: () => {
+    const mesh = useMemo(() => {
+      const scene = qualityGridScene(0);
+      scene.primitives = scene.primitives.map(primitive => primitive.type === "plane" ? primitive : {
+        ...primitive,
+        rotationDeg: { x: 0, y: 0, z: 0 },
+        position: { ...primitive.position, z: -0.75 + primitive.scale.z / 2 },
+      });
+      return oakMToMeshData(scene, { meshQuality: 0 });
+    }, []);
+    const [directionalShadows, setDirectionalShadows] = useState(false);
+    const [noise, setNoise] = useState(true);
+    const [samples, setSamples] = useState(25);
+    const [softness, setSoftness] = useState(1.5);
+    const [penumbra, setPenumbra] = useState(false);
+    const [resolution, setResolution] = useState(1024);
+    const [lightHeight, setLightHeight] = useState(0.6);
+    return (
+      <GLContextProvider>
+        <Page fixed>
+          <Content pad>
+            <Space align="center" gap>
+              <Select aria-label="Directional shadows" value={directionalShadows} onChange={setDirectionalShadows}
+                options={[
+                  { value: false, element: <Paragraph>Directional shadows: Off</Paragraph> },
+                  { value: true, element: <Paragraph>Directional shadows: On</Paragraph> },
+                ]} />
+              <Button variant={noise ? "active" : "default"} onClick={() => setNoise(!noise)}>Sampling noise</Button>
+              <Select aria-label="Shadow samples" value={samples} onChange={setSamples}
+                options={[9, 17, 25].map(value => ({ value, element: <Paragraph>{value} shadow samples</Paragraph> }))} />
+              <Select aria-label="Shadow map resolution" value={resolution} onChange={setResolution}
+                options={[128, 512, 1024].map(value => ({ value, element: <Paragraph>{value}px map</Paragraph> }))} />
+              <Select aria-label="Shadow softness" value={softness} onChange={setSoftness}
+                options={[1.5, 4, 8].map(value => ({ value, element: <Paragraph>Softness {value}</Paragraph> }))} />
+              <Select aria-label="Penumbra" value={penumbra} onChange={setPenumbra}
+                options={[{ value: true, element: <Paragraph>Penumbra: On</Paragraph> }, { value: false, element: <Paragraph>Penumbra: Off</Paragraph> }]} />
+              <Select aria-label="Light height" value={lightHeight} onChange={setLightHeight}
+                options={[0.15, 0.6, 1.5].map(value => ({ value, element: <Paragraph>Light height {value}</Paragraph> }))} />
+            </Space>
+          </Content>
+          <Row grow fill>
+            {(["off", "hard", "soft"] as const).map(mode => (
+              <Col key={mode} xs={8}>
+                <Card grow fill>
+                  <Content pad><Title>{mode === "off" ? "No shadows" : `${mode === "hard" ? "Hard" : "Soft"} shadows`}</Title></Content>
+                  <GLRenderer mesh={mesh} wide grow fill autoRotate={false}
+                    camera={{ from: [5, -7, 5], to: [0, 0, 0] }}
+                    rendering={{ lambertEnabled: directionalShadows, shadowsEnabled: mode !== "off", shadowMode: mode === "off" ? "hard" : mode,
+                      shadowNoiseEnabled: noise, shadowSamples: samples, shadowSoftness: softness, shadowPenumbraEnabled: penumbra, shadowMapSize: resolution,
+                      shadowOrthoSize: 4, lightDirection: [0.7, 0.3, lightHeight],
+                      ssaoEnabled: false, bloomEnabled: false }} />
+                </Card>
+              </Col>
+            ))}
+          </Row>
+        </Page>
+      </GLContextProvider>
+    );
+  },
+};
+
+export const ObjectCountPerformance: Story = {
+  parameters: { layout: "fullscreen" },
+  render: () => {
+    const [pixelRatio, setPixelRatio] = useState<number | "default">("default");
+    const [count, setCount] = useState(1024);
+    const [fixture, setFixture] = useState<"flat" | "mixed" | "curved">("mixed");
+    const [motion, setMotion] = useState<"objects" | "camera" | "deform">("deform");
+    const [softness, setSoftness] = useState(1.5);
+    const [penumbra, setPenumbra] = useState(false);
+    const [run, setRun] = useState(0);
+    const [measuring, setMeasuring] = useState(false);
+    const [timing, setTiming] = useState("Ready");
+    const [environment, setEnvironment] = useState("");
+    useEffect(() => {
+      const canvas = document.createElement("canvas");
+      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+      const info = gl?.getExtension("WEBGL_debug_renderer_info");
+      const renderer = info ? gl!.getParameter(info.UNMASKED_RENDERER_WEBGL) : "GPU identification unavailable";
+      const dpr = window.devicePixelRatio || 1;
+      setEnvironment(`${renderer}; screen ${screen.width * dpr} × ${screen.height * dpr}; DPR ${dpr}`);
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    }, []);
+    const side = Math.ceil(Math.sqrt(count));
+    const baseMesh = useMemo(() => {
+      const generated = oakMToMeshData({ primitives: Array.from({ length: count }, (_, i) => ({
+      id: String(i), name: String(i),
+      type: (fixture === "flat" ? ["cube"] : fixture === "curved" ? ["sphere", "cylinder"] : ["cube", "sphere", "cylinder", "cone"])[i % (fixture === "flat" ? 1 : fixture === "curved" ? 2 : 4)] as OakMDocument["primitives"][number]["type"],
+      position: { x: i % side - side / 2, y: Math.floor(i / side) - side / 2, z: 0 },
+      rotationDeg: { x: 0, y: 0, z: 0 }, scale: { x: 0.7, y: 0.7, z: 0.7 },
+      material: 0, color: { r: 0.8, g: 0.9, b: 1, a: 1 },
+    })) }, { meshQuality: 1 });
+      // The built-in camera orbits the origin. Center the actual bounds there,
+      // including incomplete grid rows and primitives with asymmetric heights.
+      const min = [Infinity, Infinity, Infinity];
+      const max = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < generated.positions.length; i += 3) {
+        for (let axis = 0; axis < 3; axis++) {
+          min[axis] = Math.min(min[axis], generated.positions[i + axis]);
+          max[axis] = Math.max(max[axis], generated.positions[i + axis]);
+        }
+      }
+      const center = min.map((value, axis) => (value + max[axis]) / 2);
+      for (let i = 0; i < generated.positions.length; i += 3) {
+        for (let axis = 0; axis < 3; axis++) generated.positions[i + axis] -= center[axis];
+      }
+      return generated;
+    }, [count, fixture, side]);
+    const deformation = useMemo(() => {
+      const lookup = new Map<string, number>();
+      const sourceNormals: number[] = [];
+      const normalIds = new Uint32Array(baseMesh.normals.length / 3);
+      for (let i = 0; i < baseMesh.normals.length; i += 3) {
+        const key = `${baseMesh.normals[i]},${baseMesh.normals[i + 1]},${baseMesh.normals[i + 2]}`;
+        let id = lookup.get(key);
+        if (id === undefined) {
+          id = sourceNormals.length / 3;
+          lookup.set(key, id);
+          sourceNormals.push(baseMesh.normals[i], baseMesh.normals[i + 1], baseMesh.normals[i + 2]);
+        }
+        normalIds[i / 3] = id;
+      }
+      return { positions: baseMesh.positions.slice(), normals: new Float32Array(baseMesh.normals.length),
+        sourceNormals: new Float32Array(sourceNormals), transformedNormals: new Float32Array(sourceNormals.length), normalIds };
+    }, [baseMesh]);
+    const [deformedMesh, setDeformedMesh] = useState(baseMesh);
+    useEffect(() => setDeformedMesh(baseMesh), [baseMesh]);
+    useEffect(() => {
+      if (motion !== "deform" || !measuring) return;
+      let handle = 0;
+      const tick = (now: number) => {
+        const { positions, normals, sourceNormals, transformedNormals, normalIds } = deformation;
+        const scale = 1 + Math.sin(now * 0.002) * 0.2;
+        // Normalize each distinct source normal once, then scatter into the
+        // retained output arrays. Match the original Float32 rounding order.
+        for (let i = 0; i < sourceNormals.length; i += 3) {
+          const x = sourceNormals[i], y = sourceNormals[i + 1], z = Math.fround(sourceNormals[i + 2] / scale);
+          const length = Math.hypot(x, y, z) || 1;
+          transformedNormals[i] = x / length;
+          transformedNormals[i + 1] = y / length;
+          transformedNormals[i + 2] = z / length;
+        }
+        for (let i = 0; i < positions.length; i += 3) {
+          positions[i + 2] = baseMesh.positions[i + 2] * scale;
+          const normal = normalIds[i / 3] * 3;
+          normals[i] = transformedNormals[normal];
+          normals[i + 1] = transformedNormals[normal + 1];
+          normals[i + 2] = transformedNormals[normal + 2];
+        }
+        setDeformedMesh({ ...baseMesh, positions, normals, usage: "dynamic" });
+        handle = requestAnimationFrame(tick);
+      };
+      handle = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(handle);
+    }, [baseMesh, deformation, motion, measuring]);
+    const mesh = motion === "deform" ? deformedMesh : baseMesh;
+    useEffect(() => {
+      if (!run) return;
+      setMeasuring(true);
+      setTiming("Measuring 30 frame intervals after 5 warm-up frames");
+      let handle = 0, previous = 0, warmup = 5;
+      const intervals: number[] = [];
+      const tick = (now: number) => {
+        if (previous && warmup-- <= 0) intervals.push(now - previous);
+        previous = now;
+        if (intervals.length < 30) handle = requestAnimationFrame(tick);
+        else {
+          setMeasuring(false);
+          const sorted = [...intervals].sort((a, b) => a - b);
+          setTiming(`Frame intervals: median ${sorted[15].toFixed(1)} ms, p95 ${sorted[28].toFixed(1)} ms; ${(1000 / (intervals.reduce((a, b) => a + b, 0) / intervals.length)).toFixed(1)} fps average`);
+        }
+      };
+      handle = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(handle);
+    }, [run, baseMesh, motion, softness, penumbra, pixelRatio]);
+    return <GLContextProvider><Page fixed>
+      <Content pad><Space gap align="center">
+        <Select aria-label="Object count" value={count} onChange={setCount} options={[256, 1024, 2048].map(value => ({ value, element: <Paragraph>{value} objects</Paragraph> }))} />
+        <Select aria-label="Fixture" value={fixture} onChange={setFixture} options={(["flat", "mixed", "curved"] as const).map(value => ({ value, element: <Paragraph>{value}</Paragraph> }))} />
+        <Select aria-label="Motion" value={motion} onChange={setMotion} options={[{ value: "deform", element: <Paragraph>Geometry deformation</Paragraph> }, { value: "objects", element: <Paragraph>Object rotation</Paragraph> }, { value: "camera", element: <Paragraph>Camera orbit</Paragraph> }]} />
+        <Select aria-label="Shadow softness" value={softness} onChange={setSoftness}
+          options={[1.5, 4, 8].map(value => ({ value, element: <Paragraph>Softness {value}</Paragraph> }))} />
+        <Select aria-label="Penumbra" value={penumbra} onChange={setPenumbra}
+          options={[{ value: true, element: <Paragraph>Penumbra: On</Paragraph> }, { value: false, element: <Paragraph>Penumbra: Off</Paragraph> }]} />
+        <Select aria-label="DPR" value={pixelRatio} onChange={setPixelRatio}
+          options={(["default", 1, 1.5, 2] as const).map(value => ({ value, element: <Paragraph>DPR {value === "default" ? "Native" : value}</Paragraph> }))} />
+        <Button onClick={() => setRun(value => value + 1)}>Measure frames</Button>
+        <Paragraph>{timing}</Paragraph>
+        <Paragraph>{environment}</Paragraph>
+      </Space></Content>
+      <Content grow fill>
+        <GLRenderer mesh={mesh} wide grow fill autoRotate={measuring && motion === "objects"} cameraOrbitSpeed={0.2} cameraDistance={side * Math.SQRT2}
+          rendering={{ pixelRatio, shadowMode: "soft", shadowSoftness: softness, shadowPenumbraEnabled: penumbra, shadowMapSize: 1024, shadowOrthoSize: side,
+            lambertEnabled: false, ssaoEnabled: false, bloomEnabled: false }} />
+      </Content>
+    </Page></GLContextProvider>;
+  },
+};
+
+export const HDRBloom: Story = {
+  parameters: { layout: "fullscreen" },
+  render: () => {
+    const [emission, setEmission] = useState(4);
+    const mesh = useMemo(() => oakMToMeshData({ primitives: [{
+      id: "red-emission", name: "Red emission", type: "sphere",
+      position: { x: 0, y: 0, z: 0 }, rotationDeg: { x: 0, y: 0, z: 0 },
+      scale: { x: 1, y: 1, z: 1 }, material: 1, color: { r: 1, g: 0, b: 0, a: 1 },
+    }] }, { meshQuality: 1 }), []);
+    return <GLContextProvider><Page fixed>
+      <Content pad><Select aria-label="Emission intensity" value={emission} onChange={setEmission}
+        options={[0.5, 1, 4, 8].map(value => ({ value, element: <Paragraph>Emission {value}</Paragraph> }))} /></Content>
+      <Row grow fill>{([false, true] as const).map(bloom => <Col key={String(bloom)} xs={12}><Card grow fill>
+        <Content pad><Title>{bloom ? "Bloom" : "No bloom"}</Title></Content>
+        <GLRenderer mesh={mesh} wide grow fill autoRotate={false} cameraDistance={3}
+          rendering={{ bloomEnabled: bloom, bloomThreshold: 1, bloomIntensity: 1, bloomRadius: 8,
+            emissionStrength: emission, lightIntensity: 0, ambientIntensity: 0, rimIntensity: 0,
+            shadowsEnabled: false, ssaoEnabled: false }} />
+      </Card></Col>)}</Row>
+    </Page></GLContextProvider>;
   },
 };

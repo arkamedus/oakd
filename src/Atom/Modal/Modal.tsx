@@ -17,25 +17,32 @@ const Modal = ({
 	className,
 	style,
 	closeButtonLabel = "Close modal",
+	showCloseButton = true,
 	size = "default",
 	dismissible = true,
 	bodyScroll = true,
 	initialFocusRef,
 }: ModalProps) => {
 	const dialogRef = useRef<HTMLDivElement>(null);
-	const restoreFocusRef = useRef<HTMLElement | null>(null);
+	const initialFocus = useRef(initialFocusRef);
+	useEffect(() => {
+		initialFocus.current = initialFocusRef;
+	}, [initialFocusRef]);
 
 	useEffect(() => {
 		if (!open) return;
-		restoreFocusRef.current = document.activeElement as HTMLElement | null;
+		const previousFocus = document.activeElement as HTMLElement | null;
+		initialFocus.current?.current?.focus();
+		return () => {
+			if (previousFocus?.isConnected) previousFocus.focus();
+		};
+	}, [open]);
+
+	useEffect(() => {
+		if (!open) return;
 		const dialog = dialogRef.current;
 		const selector =
-			'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-		const focusTarget =
-			initialFocusRef?.current ||
-			dialog?.querySelector<HTMLElement>(selector) ||
-			dialog;
-		focusTarget?.focus();
+			'button, [href], input, select, textarea, [tabindex]';
 
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (event.key === "Escape" && dismissible) {
@@ -46,7 +53,15 @@ const Modal = ({
 			if (event.key !== "Tab" || !dialog) return;
 			const focusable = Array.from(
 				dialog.querySelectorAll<HTMLElement>(selector),
-			);
+			).filter(element => {
+				if (element.tabIndex < 0 || element.matches(":disabled") || element.closest("[hidden], [inert]")) return false;
+				for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+					const style = getComputedStyle(node);
+					if (style.display === "none" || style.visibility === "hidden") return false;
+					if (node === dialog) break;
+				}
+				return true;
+			});
 			if (!focusable.length) {
 				event.preventDefault();
 				dialog.focus();
@@ -54,7 +69,10 @@ const Modal = ({
 			}
 			const first = focusable[0];
 			const last = focusable[focusable.length - 1];
-			if (event.shiftKey && document.activeElement === first) {
+			if (!dialog.contains(document.activeElement) || document.activeElement === dialog || !focusable.includes(document.activeElement as HTMLElement)) {
+				event.preventDefault();
+				(event.shiftKey ? last : first).focus();
+			} else if (event.shiftKey && document.activeElement === first) {
 				event.preventDefault();
 				last.focus();
 			} else if (!event.shiftKey && document.activeElement === last) {
@@ -65,12 +83,13 @@ const Modal = ({
 		document.addEventListener("keydown", handleKeyDown);
 		return () => {
 			document.removeEventListener("keydown", handleKeyDown);
-			restoreFocusRef.current?.focus();
 		};
-	}, [dismissible, initialFocusRef, onClose, open]);
+	}, [dismissible, onClose, open]);
 
 	if (!open) return null;
 	const renderedHeader = header ?? title;
+	const hasCloseButton = dismissible && showCloseButton;
+	const hasHeader = Boolean(renderedHeader) || hasCloseButton;
 
 	return (
 		<Content
@@ -90,13 +109,13 @@ const Modal = ({
 					.join(" ")}
 				style={style}
 			>
-				{renderedHeader || dismissible ? (
+				{hasHeader ? (
 					<Content className="oakd-modal__header" wide pad>
 						<Space align="center" justify="between" gap wide noWrap>
 							<Content className="oakd-modal__heading" grow>
 								{renderedHeader}
 							</Content>
-							{dismissible ? (
+							{hasCloseButton ? (
 								<Button
 									size="small"
 									icon="X"
@@ -108,7 +127,7 @@ const Modal = ({
 						</Space>
 					</Content>
 				) : null}
-				{renderedHeader || dismissible ? <Divider /> : null}
+				{hasHeader ? <Divider /> : null}
 				<Content
 					className={[
 						"oakd-modal__body",

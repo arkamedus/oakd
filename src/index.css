@@ -6,6 +6,8 @@
   --oakd-font-size: 10pt;
   --oakd-line-height: 14pt;
   --oakd-leading: 7pt;
+  --oakd-row-gap: var(--oakd-leading);
+  --oakd-column-gap: var(--oakd-leading);
   --oakd-radius: 0;
   --oakd-gap: 14pt;
   --oakd-control-hover-brightness: 1.15;
@@ -55,6 +57,10 @@
   --oakd-fluid-gutter: 3vw;
   --oakd-mobile-panel-max: 85vw;
   --oakd-title-fluid-size: 7vw;
+
+  /* Fixed foregrounds for contrast against user-selected colors. */
+  --oakd-contrast-dark: #11111f;
+  --oakd-contrast-light: #efefef;
 
   --oakd-black: #11111f;
   --oakd-gray: #b6b5b3;
@@ -307,6 +313,8 @@
   --oakd-font-size: 9pt;
   --oakd-line-height: 12pt;
   --oakd-leading: 4pt;
+  --oakd-row-gap: var(--oakd-leading);
+  --oakd-column-gap: var(--oakd-leading);
   --oakd-gap: 7pt;
   --oakd-radius: 1.62pt;
   /* Additional overrides if needed */
@@ -599,6 +607,10 @@ html {
 .oakd.card.type-success {
   background-color: var(--oakd-card-success-color);
   border-color: var(--oakd-card-success-border);
+  color: var(--oakd-card-success-text);
+}
+.oakd.card.type-success > .oakd.standardized-text,
+.oakd.card.type-success > .oakd .oakd.standardized-text {
   color: var(--oakd-card-success-text);
 }
 .oakd.announcement.type-success {

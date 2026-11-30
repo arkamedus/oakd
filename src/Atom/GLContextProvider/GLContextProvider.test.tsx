@@ -1,3 +1,4 @@
+import * as shadowGeometry from "./shadowGeometry";
 import React, { act, useContext } from "react";
 import { createRoot, Root } from "react-dom/client";
 import GLContextProvider, { GLContext } from "./GLContextProvider";
@@ -46,6 +47,14 @@ const createMockWebGLContext = (): WebGLRenderingContext => {
 	const nextHandle = () => ({ __id: id++ });
 
 	const gl = {
+		MAX_TEXTURE_SIZE: 0x0d33,
+		MAX_RENDERBUFFER_SIZE: 0x84e8,
+		getParameter: jest.fn(() => 4096),
+		HIGH_FLOAT: 0x8df2,
+		MAX_FRAGMENT_UNIFORM_VECTORS: 0x8dfd,
+		MAX_VERTEX_UNIFORM_VECTORS: 0x8dfb,
+		MAX_VARYING_VECTORS: 0x8dfc,
+		getShaderPrecisionFormat: jest.fn(() => ({ precision: 23, rangeMin: 127, rangeMax: 127 })),
 		DEPTH_TEST: 0x0b71,
 		CULL_FACE: 0x0b44,
 		BACK: 0x0405,
@@ -73,6 +82,7 @@ const createMockWebGLContext = (): WebGLRenderingContext => {
 		ARRAY_BUFFER: 0x8892,
 		ELEMENT_ARRAY_BUFFER: 0x8893,
 		STATIC_DRAW: 0x88e4,
+		DYNAMIC_DRAW: 0x88e8,
 		FLOAT: 0x1406,
 		TRIANGLES: 0x0004,
 		UNSIGNED_SHORT: 0x1403,
@@ -243,6 +253,253 @@ describe("GLContextProvider", () => {
 		(
 			globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 		).IS_REACT_ACT_ENVIRONMENT = false;
+	});
+
+
+	it("keeps light views stable when noise and filter sample counts change with Lambert off", () => {
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		const canvas = document.createElement("canvas");
+		const rendering = { lambertEnabled: false, shadowMode: "soft" as const, shadowSoftness: 8, shadowSamples: 9, shadowNoiseEnabled: true };
+		context.render(requestFor(canvas, { rendering }));
+		flushNextFrame(20);
+		const locations = mockWebGL.getUniformLocation as jest.Mock;
+		const uniform = (name: string) => locations.mock.results[locations.mock.calls.findIndex(call => call[1] === name)].value;
+		const views = () => (mockWebGL.uniformMatrix4fv as jest.Mock).mock.calls.filter(call => call[0] === uniform("uShadowLightViews[0]")).slice(-1)[0][2];
+		const originalViews = Array.from(views());
+		expect(originalViews).toHaveLength(9 * 16);
+		expect(mockWebGL.uniform1f).toHaveBeenCalledWith(uniform("uLambertEnabled"), 0);
+		expect(mockWebGL.uniform1f).toHaveBeenCalledWith(uniform("uShadowNoiseEnabled"), 1);
+		context.render(requestFor(canvas, { rendering: { ...rendering, shadowSamples: 25, shadowNoiseEnabled: false } }));
+		flushNextFrame(40);
+		expect(Array.from(views())).toEqual(originalViews);
+		expect(mockWebGL.uniform1f).toHaveBeenCalledWith(uniform("uShadowNoiseEnabled"), 0);
+		expect(mockWebGL.uniform1i).toHaveBeenCalledWith(uniform("uShadowSamples"), 25);
+		context.render(requestFor(canvas, { rendering: { ...rendering, shadowMode: "hard" } }));
+		flushNextFrame(60);
+		expect(views()).toHaveLength(16);
+		mounted.unmount();
+	});
+
+	it("uses half-float scene and bloom buffers and preserves HDR thresholds", () => {
+		(mockWebGL.getExtension as jest.Mock).mockImplementation(name => name === "OES_texture_half_float" ? { HALF_FLOAT_OES: 0x8d61 } : {});
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		context.render(requestFor(document.createElement("canvas"), { rendering: { bloomEnabled: true, bloomThreshold: 2, shadowsEnabled: false, ssaoEnabled: false } }));
+		flushNextFrame(20);
+		const allocations = (mockWebGL.texImage2D as jest.Mock).mock.calls;
+		expect(allocations.filter(call => call[7] === 0x8d61)).toHaveLength(4);
+		const locations = mockWebGL.getUniformLocation as jest.Mock;
+		const threshold = locations.mock.results[locations.mock.calls.findIndex(call => call[1] === "uThreshold")].value;
+		expect(mockWebGL.uniform1f).toHaveBeenCalledWith(threshold, 2);
+		mounted.unmount();
+	});
+
+	it("keeps bloom renderable when half-float targets are unavailable", () => {
+		(mockWebGL.getExtension as jest.Mock).mockReturnValue(null);
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		context.render(requestFor(document.createElement("canvas"), { rendering: { bloomEnabled: true, shadowsEnabled: false, ssaoEnabled: false } }));
+		flushNextFrame(20);
+		const allocations = (mockWebGL.texImage2D as jest.Mock).mock.calls;
+		expect(allocations.filter(call => call[3] === 200 || call[3] === 100)).toHaveLength(4);
+		expect(allocations.every(call => call[7] === mockWebGL.UNSIGNED_BYTE)).toBe(true);
+		mounted.unmount();
+	});
+
+	it.each([false, true])("renders all passes on constrained WebGL1 (expanded indices: %s)", expanded => {
+		(mockWebGL.getExtension as jest.Mock).mockReturnValue(null);
+		(mockWebGL.getShaderPrecisionFormat as jest.Mock).mockReturnValue({ precision: 0 });
+		(mockWebGL.getParameter as jest.Mock).mockImplementation(key => key === mockWebGL.MAX_FRAGMENT_UNIFORM_VECTORS ? 16 : key === mockWebGL.MAX_VERTEX_UNIFORM_VECTORS ? 128 : key === mockWebGL.MAX_VARYING_VECTORS ? 8 : 4096);
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		const base = oakMToMeshData(createOakMCube("compat"));
+		const last = expanded ? 65536 : 2;
+		const positions = new Float32Array((last + 1) * 3);
+		positions.set([0,0,0,1,0,0]); positions.set([0,1,0], last * 3);
+		const normals = new Float32Array(positions.length);
+		for (let i = 2; i < normals.length; i += 3) normals[i] = 1;
+		const mesh = { ...base, positions, normals, colors: new Float32Array((last + 1) * 4).fill(1), materials: new Float32Array(last + 1), indices: new Uint32Array([0,1,last]) };
+		context.render(requestFor(document.createElement("canvas"), { mesh, rendering: { shadowsEnabled: true, shadowMode: "soft", ssaoEnabled: true, bloomEnabled: true } }));
+		flushNextFrame(20);
+		const sources = (mockWebGL.shaderSource as jest.Mock).mock.calls.map(call => call[1] as string);
+		expect(sources.some(source => source.includes("uShadowLightViews["))).toBe(false);
+		expect(sources.every(source => !source.includes("precision highp float"))).toBe(true);
+		expect(sources.every(source => !source.includes("16777216") && !source.includes("256.0 * 256.0"))).toBe(true);
+		const elements = (mockWebGL.drawElements as jest.Mock).mock.calls;
+		expect(elements.every(call => call[2] === mockWebGL.UNSIGNED_SHORT)).toBe(true);
+		if (expanded) expect((mockWebGL.drawArrays as jest.Mock).mock.calls.filter(call => call[2] === 3).length).toBeGreaterThanOrEqual(4);
+		else expect(elements.filter(call => call[1] === 3).length).toBeGreaterThanOrEqual(4);
+		expect(mockWebGL.activeTexture).not.toHaveBeenCalledWith(mockWebGL.TEXTURE8);
+		mounted.unmount();
+	});
+
+	it("defaults penumbra off and forwards explicit toggles without changing softness or noise", () => {
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		const canvas = document.createElement("canvas");
+		const rendering = { shadowMode: "soft" as const, shadowSoftness: 8, shadowNoiseEnabled: true };
+		context.render(requestFor(canvas, { rendering })); flushNextFrame(20);
+		const locations = mockWebGL.getUniformLocation as jest.Mock;
+		const uniform = (name: string) => locations.mock.results[locations.mock.calls.findIndex(call => call[1] === name)].value;
+		const lastValue = (name: string) => (mockWebGL.uniform1f as jest.Mock).mock.calls.filter(call => call[0] === uniform(name)).slice(-1)[0][1];
+		expect(lastValue("uShadowPenumbraEnabled")).toBe(0);
+		context.render(requestFor(canvas, { rendering: { ...rendering, shadowPenumbraEnabled: true } })); flushNextFrame(40);
+		expect(lastValue("uShadowPenumbraEnabled")).toBe(1);
+		expect(lastValue("uShadowSoftness")).toBe(8);
+		expect(lastValue("uShadowNoiseEnabled")).toBe(1);
+		context.render(requestFor(canvas, { rendering })); flushNextFrame(60);
+		expect(lastValue("uShadowPenumbraEnabled")).toBe(0);
+		mounted.unmount();
+	});
+
+	it("retains unindexed shadows when WebGL1 cannot address the indexed shadow mesh", () => {
+		(mockWebGL.getExtension as jest.Mock).mockReturnValue(null);
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		const mesh = oakMToMeshData({ primitives: Array.from({ length: 20 }, (_, i) => ({
+			id: String(i), name: "sphere", type: "sphere" as const,
+			position: { x: i * 2, y: 0, z: 0 }, rotationDeg: { x: 0, y: 0, z: 0 },
+			scale: { x: 1, y: 1, z: 1 }, material: 0, color: { r: 1, g: 1, b: 1, a: 1 },
+		})) }, { meshQuality: 1 });
+		expect(mesh.indices).toBeInstanceOf(Uint16Array);
+		context.render(requestFor(document.createElement("canvas"), { mesh }));
+		flushNextFrame(20);
+		expect((mockWebGL.drawArrays as jest.Mock).mock.calls.some(call => call[2] > mesh.indices.length)).toBe(true);
+		mounted.unmount();
+	});
+
+	it("keeps GPU resources per direct canvas while alternating viewports", () => {
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		const mesh = oakMToMeshData(createOakMCube());
+		const canvases = Array.from({ length: 4 }, () => document.createElement("canvas"));
+		canvases.forEach(canvas => context.render(requestFor(canvas, { mesh, direct: true })));
+		flushNextFrame(20);
+		const programs = (mockWebGL.createProgram as jest.Mock).mock.calls.length;
+		const uploads = (mockWebGL.bufferData as jest.Mock).mock.calls.length;
+		canvases.forEach(canvas => context.render(requestFor(canvas, { mesh, direct: true, cameraOrbit: 0.5 })));
+		flushNextFrame(40);
+		expect(mockWebGL.createProgram).toHaveBeenCalledTimes(programs);
+		expect(mockWebGL.bufferData).toHaveBeenCalledTimes(uploads);
+		canvases.forEach(canvas => context.release(canvas));
+		mounted.unmount();
+	});
+
+	it("reuses shadow depth for camera-only motion and invalidates geometry, transforms, and light changes", () => {
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		const canvas = document.createElement("canvas");
+		const mesh = oakMToMeshData(createOakMCube());
+		const base = requestFor(canvas, { mesh, rendering: { shadowMode: "soft", shadowSoftness: 8, shadowMapSize: 1024 } });
+		const shadowTiles = () => (mockWebGL.viewport as jest.Mock).mock.calls.filter(call => call[0] === 1024 && call[1] === 0 && call[2] === 1024).length;
+		context.render(base); flushNextFrame(20);
+		expect(shadowTiles()).toBe(1);
+		context.render({ ...base, cameraOrbit: 0.3 }); flushNextFrame(40);
+		expect(shadowTiles()).toBe(1);
+		context.render({ ...base, rotation: { x: 0.2, y: 0, z: 0 } }); flushNextFrame(60);
+		expect(shadowTiles()).toBe(2);
+		context.render({ ...base, mesh: { ...mesh, positions: mesh.positions.map(value => value * 1.1) } }); flushNextFrame(80);
+		expect(shadowTiles()).toBe(3);
+		context.render({ ...base, rendering: { ...base.rendering, lightDirection: [1, 0, 1] } }); flushNextFrame(100);
+		expect(shadowTiles()).toBe(4);
+		// Returning to the old view must redraw after the shared atlas was overwritten.
+		context.render(base); flushNextFrame(120);
+		expect(shadowTiles()).toBe(5);
+		mounted.unmount();
+	});
+
+	it("shares shadow preparation across dynamic viewports and rebuilds changed meshes", () => {
+		const prepare = jest.spyOn(shadowGeometry, "buildIndexedShadowGeometry");
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		const mesh = oakMToMeshData({ primitives: [{ id: "sphere", name: "sphere", type: "sphere",
+			position: { x: 0, y: 0, z: 0 }, rotationDeg: { x: 0, y: 0, z: 0 },
+			scale: { x: 1, y: 1, z: 1 }, material: 0, color: { r: 1, g: 1, b: 1, a: 1 },
+		}] }, { meshQuality: 0 });
+		mesh.usage = "dynamic";
+		const canvases = Array.from({ length: 4 }, () => document.createElement("canvas"));
+		canvases.forEach(canvas => context.render(requestFor(canvas, { mesh })));
+		flushNextFrame(20);
+		expect(prepare).toHaveBeenCalledTimes(1);
+		const changed = { ...mesh, positions: mesh.positions.map(value => value * 1.1) };
+		canvases.forEach(canvas => context.render(requestFor(canvas, { mesh: changed })));
+		flushNextFrame(40);
+		expect(prepare).toHaveBeenCalledTimes(2);
+		expect(prepare).toHaveBeenLastCalledWith(changed, expect.anything());
+		mounted.unmount();
+	});
+
+	it("reuses GPU capacity and skips unchanged attributes for an in-place dynamic update beside a static mesh", () => {
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		const canvas = document.createElement("canvas");
+		const scene = oakMToMeshData(createOakMCube());
+		const moving = oakMToMeshData({ primitives: [{ id: "sphere", name: "sphere", type: "sphere",
+			position: { x: 0, y: 0, z: 0 }, rotationDeg: { x: 0, y: 0, z: 0 },
+			scale: { x: 1, y: 1, z: 1 }, material: 0, color: { r: 1, g: 1, b: 1, a: 1 },
+		}] }, { meshQuality: 0 });
+		moving.usage = "dynamic";
+		context.render(requestFor(canvas, { mesh: [scene, moving] })); flushNextFrame(20);
+		const allocations = (mockWebGL.bufferData as jest.Mock).mock.calls.length;
+		const handles = (mockWebGL.createBuffer as jest.Mock).mock.calls.length;
+		(mockWebGL.bufferSubData as jest.Mock).mockClear();
+		for (let i = 2; i < moving.positions.length; i += 3) moving.positions[i] *= 1.1;
+		context.render(requestFor(canvas, { mesh: [scene, { ...moving }] })); flushNextFrame(40);
+		expect(mockWebGL.bufferData).toHaveBeenCalledTimes(allocations);
+		expect(mockWebGL.createBuffer).toHaveBeenCalledTimes(handles);
+		const uploads = (mockWebGL.bufferSubData as jest.Mock).mock.calls;
+		expect(uploads).toHaveLength(3); // positions, normals, shadow positions
+		expect(uploads.map(call => call[2])).toContain(moving.positions);
+		expect(uploads.map(call => call[2])).toContain(moving.normals);
+		expect(uploads.every(call => call[0] === mockWebGL.ARRAY_BUFFER)).toBe(true);
+		// Detect changed contents even when the typed-array identity is retained.
+		moving.colors[0] = 0.25;
+		moving.materials[0] = 2;
+		(mockWebGL.bufferSubData as jest.Mock).mockClear();
+		context.render(requestFor(canvas, { mesh: [scene, { ...moving }] })); flushNextFrame(60);
+		expect((mockWebGL.bufferSubData as jest.Mock).mock.calls.map(call => call[2])).toEqual(expect.arrayContaining([moving.colors, moving.materials]));
+		mounted.unmount();
+	});
+
+	it("caches curved shadow geometry with Lambert shading disabled", () => {
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		const mesh = oakMToMeshData({ primitives: [{ id: "sphere", name: "sphere", type: "sphere",
+			position: { x: 0, y: 0, z: 0 }, rotationDeg: { x: 0, y: 0, z: 0 },
+			scale: { x: 1, y: 1, z: 1 }, material: 0, color: { r: 1, g: 1, b: 1, a: 1 },
+		}] }, { meshQuality: 0 });
+		const canvas = document.createElement("canvas");
+		const request = requestFor(canvas, { mesh, rendering: { lambertEnabled: false } });
+		context.render(request);
+		flushNextFrame(20);
+		expect((mockWebGL.drawElements as jest.Mock).mock.calls.some(call => call[1] > mesh.indices.length)).toBe(true);
+		expect(mockWebGL.drawElements).toHaveBeenCalledWith(mockWebGL.TRIANGLES, mesh.indices.length, mockWebGL.UNSIGNED_SHORT, 0);
+		(mockWebGL.bufferSubData as jest.Mock).mockClear();
+		context.render({ ...request, cameraOrbit: 0.4 });
+		flushNextFrame(40);
+		expect(mockWebGL.bufferSubData).not.toHaveBeenCalled();
+		mounted.unmount();
+	});
+
+	it("updates normal-offset depth scale per render without leaking between canvases", () => {
+		const mounted = mountProvider();
+		const context = capturedContext as GLContextValue;
+		const canvas = document.createElement("canvas");
+		context.render(requestFor(canvas, { rendering: { shadowNear: 2, shadowFar: 42, shadowNormalBias: 0.001 } }));
+		flushNextFrame(20);
+		const locations = mockWebGL.getUniformLocation as jest.Mock;
+		const uniform = (name: string) => locations.mock.results[
+			locations.mock.calls.findIndex((call: unknown[]) => call[1] === name)
+		].value;
+		expect(mockWebGL.uniform1f).toHaveBeenCalledWith(uniform("uShadowDepthRange"), 40);
+		expect(mockWebGL.uniform1f).toHaveBeenCalledWith(uniform("uShadowNormalBias"), 0.001);
+		(mockWebGL.uniform1f as jest.Mock).mockClear();
+		context.render(requestFor(document.createElement("canvas")));
+		flushNextFrame(40);
+		expect(mockWebGL.uniform1f).toHaveBeenCalledWith(uniform("uShadowDepthRange"), 119);
+		expect(mockWebGL.uniform1f).toHaveBeenCalledWith(uniform("uShadowNormalBias"), 0.00012);
+		mounted.unmount();
 	});
 
 	it("disables Lambert lighting independently of shadows and restores it for the next render", () => {

@@ -8,8 +8,8 @@
 }
 
 .row.gap {
-    column-gap: var(--oakd-leading);
-    row-gap: var(--oakd-leading);
+    column-gap: var(--oakd-column-gap);
+    row-gap: var(--oakd-row-gap);
 }
 
 .oakd.row.grow {

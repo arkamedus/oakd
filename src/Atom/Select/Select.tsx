@@ -341,53 +341,53 @@ const Select = <T,>({
       aria-hidden={!isActive}
       style={fixed ? { ...style, ...placementStyle } : undefined}
     >
-      <Space direction="vertical" wide justify="stretch">
-        {searchable && (
-          <>
-            <Content pad wide>
-              <Input
-                {...inputProps}
-                ref={searchRef}
-                value={query}
-                placeholder={inputProps?.placeholder ?? searchPlaceholder}
-                aria-label={
-                  inputProps?.["aria-label"] ??
-                  (inputProps?.["aria-labelledby"]
-                    ? undefined
-                    : searchPlaceholder)
+      {searchable && (
+        <Content className="oakd-select__search" wide>
+          <Content pad wide>
+            <Input
+              {...inputProps}
+              ref={searchRef}
+              value={query}
+              placeholder={inputProps?.placeholder ?? searchPlaceholder}
+              aria-label={
+                inputProps?.["aria-label"] ??
+                (inputProps?.["aria-labelledby"]
+                  ? undefined
+                  : searchPlaceholder)
+              }
+              onChange={(event) => {
+                setQuery(event.target.value);
+                inputProps?.onChange?.(event);
+              }}
+              onKeyDown={(event) => {
+                inputProps?.onKeyDown?.(event);
+                if (event.defaultPrevented) return;
+                if (
+                  event.key === "ArrowDown" ||
+                  event.key === "ArrowUp" ||
+                  event.key === "Enter"
+                ) {
+                  event.preventDefault();
+                  const items =
+                    menuRef.current?.querySelectorAll<HTMLElement>(
+                      '[role="option"]:not([aria-disabled="true"])',
+                    );
+                  const item =
+                    items?.[event.key === "ArrowUp" ? items.length - 1 : 0];
+                  if (event.key === "Enter") item?.click();
+                  else item?.focus();
+                } else if (event.key === "Escape") {
+                  setOpen(false);
+                  triggerRef.current?.focus();
                 }
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  inputProps?.onChange?.(event);
-                }}
-                onKeyDown={(event) => {
-                  inputProps?.onKeyDown?.(event);
-                  if (event.defaultPrevented) return;
-                  if (
-                    event.key === "ArrowDown" ||
-                    event.key === "ArrowUp" ||
-                    event.key === "Enter"
-                  ) {
-                    event.preventDefault();
-                    const items =
-                      menuRef.current?.querySelectorAll<HTMLElement>(
-                        '[role="option"]:not([aria-disabled="true"])',
-                      );
-                    const item =
-                      items?.[event.key === "ArrowUp" ? items.length - 1 : 0];
-                    if (event.key === "Enter") item?.click();
-                    else item?.focus();
-                  } else if (event.key === "Escape") {
-                    setOpen(false);
-                    triggerRef.current?.focus();
-                  }
-                }}
-                grow
-              />
-            </Content>
-            <Divider />
-          </>
-        )}
+              }}
+              grow
+            />
+          </Content>
+          <Divider />
+        </Content>
+      )}
+      <Content className="oakd-select__options" grow wide>
         {shouldShowCategories ? (
           sortedCategories.map((category) => (
             <Content key={category} wide>
@@ -418,7 +418,7 @@ const Select = <T,>({
             )}
           </Content>
         ) : null}
-      </Space>
+      </Content>
     </Card>
   );
 
