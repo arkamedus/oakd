@@ -47,3 +47,35 @@ test("component radii use shared tokens without local multipliers or offsets", (
     }
   }
 });
+
+test("swatch contrast tokens stay fixed across themes and color schemes", () => {
+  const css = postcss.parse(readFileSync(join(__dirname, "index.css"), "utf8"));
+  for (const [token, expected] of [
+    ["--oakd-contrast-dark", "#11111f"],
+    ["--oakd-contrast-light", "#efefef"],
+  ]) {
+    const definitions: string[] = [];
+    css.walkDecls(token, decl => { definitions.push(decl.value); });
+    expect(definitions).toEqual([expected]);
+  }
+});
+
+test("Row and Space use independent axis gaps with theme-preserving defaults", () => {
+  const foundation = postcss.parse(readFileSync(join(__dirname, "index.css"), "utf8"));
+  for (const selector of [":root", ".theme-tight"]) {
+    const values: Record<string, string> = {};
+    foundation.walkRules(selector, rule => {
+      if (rule.parent?.type !== "root") return;
+      rule.walkDecls(decl => { values[decl.prop] = decl.value; });
+    });
+    expect(values["--oakd-row-gap"]).toBe("var(--oakd-leading)");
+    expect(values["--oakd-column-gap"]).toBe("var(--oakd-leading)");
+  }
+  for (const [file, selector] of [["Layout/Row/Row.css", ".row.gap"], ["Atom/Space/Space.css", ".space.gap"]]) {
+    const css = postcss.parse(readFileSync(join(__dirname, file), "utf8"));
+    const values: Record<string, string> = {};
+    css.walkRules(selector, rule => { rule.walkDecls(decl => { values[decl.prop] = decl.value; }); });
+    expect(values["row-gap"]).toBe("var(--oakd-row-gap)");
+    expect(values["column-gap"]).toBe("var(--oakd-column-gap)");
+  }
+});
