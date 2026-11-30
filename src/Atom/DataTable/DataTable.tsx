@@ -3,8 +3,7 @@ import "./DataTable.css";
 import Col from "../../Layout/Column/Column";
 import HorizontalScroll from "../HorizontalScroll/HorizontalScroll";
 import Row from "../../Layout/Row/Row";
-import Content from "../../Layout/Content/Content";
-import ActionList from "../ActionList/ActionList";
+import ScrollArea from "../../Layout/ScrollArea/ScrollArea";
 import Card from "../Card/Card";
 import Icon from "../../Icon/Icon";
 import Pagination from "../Pagination/Pagination";
@@ -12,7 +11,6 @@ import Paragraph from "../Paragraph/Paragraph";
 import Select from "../Select/Select";
 import Space from "../Space/Space";
 import {
-  DataTableColumnSpan,
   DataTableProps,
   DataTableSort,
 } from "./DataTable.types";
@@ -38,39 +36,6 @@ const compareSortValues = (
     numeric: true,
     sensitivity: "base",
   });
-};
-
-const TableCol = ({
-  xs,
-  sm,
-  md,
-  lg,
-  xl,
-  children,
-}: {
-  xs: DataTableColumnSpan;
-  sm?: DataTableColumnSpan;
-  md?: DataTableColumnSpan;
-  lg?: DataTableColumnSpan;
-  xl?: DataTableColumnSpan;
-  children: React.ReactNode;
-}) => {
-  const resolvedSm = sm ?? xs;
-  const resolvedMd = md ?? resolvedSm;
-  const resolvedLg = lg ?? resolvedMd;
-  const resolvedXl = xl ?? resolvedLg;
-  return (
-    <Col
-      xs={xs}
-      sm={resolvedSm}
-      md={resolvedMd}
-      lg={resolvedLg}
-      xl={resolvedXl}
-      xls={resolvedXl}
-    >
-      {children}
-    </Col>
-  );
 };
 
 export default function DataTable<T>({
@@ -103,6 +68,15 @@ export default function DataTable<T>({
   className,
 }: DataTableProps<T>) {
   const visibleColumns = columns.filter((column) => !column.hidden);
+  const breakpoints = ["xs", "sm", "md", "lg", "xl"] as const;
+  const columnSpans = visibleColumns.map(column => {
+    let span = column.xs;
+    return breakpoints.map(breakpoint => (span = column[breakpoint] ?? span));
+  });
+  const tableColumns = Object.fromEntries(breakpoints.map((breakpoint, index) => [
+    `--oakd-table-columns-${breakpoint}`,
+    columnSpans.map(spans => `minmax(min-content, ${spans[index]}fr)`).join(" "),
+  ])) as React.CSSProperties;
   const sortableColumns = columns.filter(
     (column) => column.sortable && column.getSortValue,
   );
@@ -263,70 +237,45 @@ export default function DataTable<T>({
           {loadingContent}
         </Card>
       ) : displayedRows.length ? (
-        <Space direction="vertical" gap wide noWrap className="oakd-data-table__body">
-          <Card pad wide variant="ghost" className="oakd-data-table__header">
-            <Row gap wide>
-              {visibleColumns.map((column) => (
-                <TableCol key={column.id} {...column}>
-                  <Space
-                    align="center"
-                    justify={column.align ?? "start"}
-                    wide
-                    fill
-                  >
-                    {column.header}
-                  </Space>
-                </TableCol>
-              ))}
-            </Row>
-          </Card>
-          <ActionList className="oakd-data-table__rows">
-            {displayedRows.map((row, pageIndex) => {
-              const absoluteIndex =
-                (activePage - 1) * activePageSize + pageIndex;
-              return (
-                <Content
-                  key={getRowId(row)}
-                  className={[
-                    "oakd-action-list__item",
-                    onRowActivate && "oakd-action-list__item--interactive",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  role={onRowActivate ? "button" : "listitem"}
+        <ScrollArea orientation="horizontal" wide className="oakd-data-table__body oakd-data-table__scroll">
+          <table className="oakd-data-table__table" aria-label={title} style={tableColumns}>
+            <thead className="oakd-data-table__header">
+              <tr>
+                {visibleColumns.map(column => (
+                  <th key={column.id} scope="col">
+                    <Space align="center" justify={column.align ?? "start"} wide>
+                      {column.header}
+                    </Space>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="oakd-data-table__rows">
+              {displayedRows.map((row, pageIndex) => (
+                <tr key={getRowId(row)}
+                  className={onRowActivate ? "oakd-data-table__row--interactive" : undefined}
                   tabIndex={onRowActivate ? 0 : undefined}
                   aria-label={onRowActivate ? rowAriaLabel?.(row) : undefined}
                   onClick={onRowActivate ? () => onRowActivate(row) : undefined}
-                  onKeyDown={
-                    onRowActivate
-                      ? (event) => {
-                          if (event.key !== "Enter" && event.key !== " ")
-                            return;
-                          event.preventDefault();
-                          onRowActivate(row);
-                        }
-                      : undefined
-                  }
+                  onKeyDown={onRowActivate ? event => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    onRowActivate(row);
+                  } : undefined}
                 >
-                  <Row gap wide>
-                    {visibleColumns.map((column) => (
-                      <TableCol key={column.id} {...column}>
-                        <Space
-                          align="center"
-                          justify={column.align ?? "start"}
-                          wide
-                          fill
-                        >
-                          {column.render(row, absoluteIndex)}
-                        </Space>
-                      </TableCol>
-                    ))}
-                  </Row>
-                </Content>
-              );
-            })}
-          </ActionList>
-        </Space>
+                  {visibleColumns.map(column => (
+                    <td key={column.id}>
+                      <Space align="center" justify={column.align ?? "start"} wide>
+                        {column.render(row, (activePage - 1) * activePageSize + pageIndex)}
+                      </Space>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollArea>
       ) : (
         <Card pad wide variant="ghost" className="oakd-data-table__body">
           {empty ?? (

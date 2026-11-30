@@ -19,32 +19,29 @@ const columns = [
   },
 ];
 
-it("uses a header card with divided ActionList entries", () => {
-  render(
-    <DataTable
-      title="Records"
-      columns={columns}
-      rows={[{ id: 1, name: "Alpha" }]}
-      getRowId={(row) => row.id}
-      pageSizeOptions={[10]}
-    />,
-  );
-  const header = screen
-    .getAllByText("Name")
-    .find((element) => element.closest(".card"))
-    ?.closest(".card");
-  const entry = screen.getByText("Alpha").closest(".oakd-action-list__item");
-  expect(header).toBeInTheDocument();
-  expect(entry).toHaveAttribute("role", "listitem");
-  expect(entry).not.toHaveClass("card");
-  expect(entry?.parentElement).toHaveClass(
-    "oakd-action-list",
-    "oakd-action-list--divided",
-  );
-  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+it("shares responsive columns between headers and cells and excludes hidden columns", () => {
+  const responsiveColumns = [
+    { ...columns[0], xs: 24 as const, md: 12 as const },
+    { ...columns[0], id: "owner", header: <Paragraph>Owner</Paragraph>, xs: 12 as const },
+    { ...columns[0], id: "hidden", hidden: true },
+  ];
+  render(<DataTable columns={responsiveColumns}
+    rows={[{ id: 1, name: "Alpha" }]} getRowId={row => row.id} />);
+  const table = screen.getByRole("table");
+  expect(table.style.getPropertyValue("--oakd-table-columns-xs")).toBe("minmax(min-content, 24fr) minmax(min-content, 12fr)");
+  expect(table.style.getPropertyValue("--oakd-table-columns-lg")).toBe("minmax(min-content, 12fr) minmax(min-content, 12fr)");
+  expect(screen.getAllByRole("columnheader")).toHaveLength(2);
+  expect(screen.getAllByRole("cell")).toHaveLength(2);
 });
 
-it("activates interactive list rows from the keyboard", () => {
+it("renders semantic table headers and rows", () => {
+  render(<DataTable title="Records" columns={columns}
+    rows={[{ id: 1, name: "Alpha" }]} getRowId={row => row.id} pageSizeOptions={[10]} />);
+  expect(screen.getByRole("table", { name: "Records" })).toContainElement(screen.getByRole("cell", { name: "Alpha" }));
+  expect(screen.getByRole("columnheader", { name: "Name" })).toHaveAttribute("scope", "col");
+});
+
+it("activates interactive table rows from the keyboard", () => {
   const activate = jest.fn();
   render(
     <DataTable
@@ -57,8 +54,8 @@ it("activates interactive list rows from the keyboard", () => {
     />,
   );
 
-  const row = screen.getByRole("button", { name: "Open Alpha" });
-  expect(row).toHaveClass("oakd-action-list__item--interactive");
+  const row = screen.getByRole("row", { name: "Open Alpha" });
+  expect(row).toHaveClass("oakd-data-table__row--interactive");
   fireEvent.keyDown(row, { key: "Enter" });
   expect(activate).toHaveBeenCalledWith({ id: 1, name: "Alpha" });
 });
@@ -114,11 +111,12 @@ it("opts into fill with only the row list inside the scrolling region", () => {
     </Card></Content>,
   );
   expect(container.querySelector(".oakd-data-table")).toHaveClass("fill", "nowrap");
-  const list = screen.getByRole("list");
+  const list = container.querySelector(".oakd-data-table__rows");
   expect(list).toHaveClass("oakd-data-table__rows");
   expect(list).toContainElement(screen.getByText("Alpha"));
   expect(list).not.toContainElement(container.querySelector(".oakd-data-table__header"));
   expect(list).not.toContainElement(screen.getByRole("button", { name: "2" }));
+  expect(container.querySelector(".oakd-data-table__scroll")).not.toContainElement(screen.getByRole("button", { name: "2" }));
   fireEvent.click(screen.getByRole("button", { name: "2" }));
   expect(list).toContainElement(screen.getByText("Beta"));
   rerender(<DataTable columns={columns} rows={[]} getRowId={(row) => row.id} />);
