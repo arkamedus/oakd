@@ -1,5 +1,4 @@
 .oakd-empty-state {
-	min-height: var(--oakd-surface-height-sm);
 	padding: calc(var(--oakd-leading) * 2);
 	text-align: center;
 }

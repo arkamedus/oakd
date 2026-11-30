@@ -256,6 +256,17 @@ describe("GLContextProvider", () => {
 	});
 
 
+	it("uses Content layout semantics for fill, grow, wide and padding", () => {
+		const mounted = mount(<GLContextProvider fill grow wide pad aria-label="Scene" />);
+		const provider = mounted.container.querySelector(".gl-context-provider")!;
+		for (const name of ["content", "fill", "grow", "wide", "pad"]) {
+			expect(provider.classList.contains(name)).toBe(true);
+			expect(provider.hasAttribute(name)).toBe(false);
+		}
+		expect(provider.getAttribute("aria-label")).toBe("Scene");
+		mounted.unmount();
+	});
+
 	it("keeps light views stable when noise and filter sample counts change with Lambert off", () => {
 		const mounted = mountProvider();
 		const context = capturedContext as GLContextValue;

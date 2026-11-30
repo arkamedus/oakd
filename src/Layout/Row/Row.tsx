@@ -14,9 +14,11 @@ const Row: React.FC<RowProps> = ({
 	wide,
 	grow,
 	fill,
+	equalRows,
 	...rest
 }) => {
 	const classNames = ["oakd", "row"];
+	if (equalRows) classNames.push("equal-rows");
 	if (gap) {
 		classNames.push("gap");
 	}

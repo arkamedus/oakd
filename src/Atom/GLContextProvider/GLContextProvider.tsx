@@ -15,6 +15,7 @@ import {
 } from "./GLContextProvider.types";
 import type { OakMMeshData } from "../../Utils/OakM";
 import { Quat4 } from "../../Utils/Quat4";
+import Content from "../../Layout/Content/Content";
 import "./GLContextProvider.css";
 import { buildIndexedShadowGeometry } from "./shadowGeometry";
 import { indexShadowGeometry, IndexedShadowGeometry } from "./indexShadowGeometry";
@@ -3237,7 +3238,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 	);
 
 	return (
-		<div
+		<Content
 			{...rest}
 			className={["oakd", "gl-context-provider", className]
 				.filter(Boolean)
@@ -3245,7 +3246,7 @@ const GLContextProvider: React.FC<GLContextProviderProps> = ({
 			style={style}
 		>
 			<GLContext.Provider value={value}>{children}</GLContext.Provider>
-		</div>
+		</Content>
 	);
 };
 

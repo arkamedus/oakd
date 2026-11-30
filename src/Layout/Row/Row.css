@@ -12,6 +12,10 @@
     row-gap: var(--oakd-row-gap);
 }
 
+.row.equal-rows {
+    grid-auto-rows: 1fr;
+}
+
 .oakd.row.grow {
     flex: 1 1 auto;
 }

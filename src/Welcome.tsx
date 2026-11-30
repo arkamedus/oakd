@@ -38,6 +38,11 @@ import { ColorValue } from "./Atom/ColorField/ColorField.types";
 import VectorField from "./Atom/VectorField/VectorField";
 import { VectorValue } from "./Atom/VectorField/VectorField.types";
 import Pill from "./Atom/Pill/Pill";
+import Checkbox from "./Atom/Checkbox/Checkbox";
+import EmptyState from "./Atom/EmptyState/EmptyState";
+import GLContextProvider from "./Atom/GLContextProvider/GLContextProvider";
+import GLRenderer from "./Atom/GLRenderer/GLRenderer";
+import { oakMToMeshData } from "./Utils";
 
 const displayedIcons = IconTypes.slice(0, 144);
 
@@ -138,6 +143,46 @@ const appendWelcomeChild = (
   });
 
 export const Welcome = () => {
+  const previewMesh = useMemo(() => oakMToMeshData({
+    name: "welcome-stage",
+    primitives: [
+      {
+        id: "floor", name: "floor", type: "plane",
+        position: { x: 0, y: 0, z: -0.5 },
+        rotationDeg: { x: 0, y: 0, z: 0 },
+        scale: { x: 50, y: 50, z: 1 },
+        material: 2, color: { r: 1, g: 1, b: 1, a: 1 },
+      },
+      {
+        id: "cube", name: "cube", type: "cube",
+        position: { x: -0.7, y: -0.7, z: 0 },
+        rotationDeg: { x: 0, y: 0, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        material: 3, color: { r: 0.35, g: 0.6, b: 0.9, a: 1 },
+      },
+      {
+        id: "sphere", name: "sphere", type: "sphere",
+        position: { x: 0.7, y: -0.7, z: 0 },
+        rotationDeg: { x: 0, y: 0, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        material: 3, color: { r: 0.96, g: 0.8, b: 0.45, a: 1 },
+      },
+      {
+        id: "cone", name: "cone", type: "cone",
+        position: { x: -0.7, y: 0.7, z: 0 },
+        rotationDeg: { x: 0, y: 0, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        material: 2, color: { r: 0.9, g: 0.35, b: 0.3, a: 1 },
+      },
+      {
+        id: "cylinder", name: "cylinder", type: "cylinder",
+        position: { x: 0.7, y: 0.7, z: 0 },
+        rotationDeg: { x: 0, y: 0, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        material: 4, color: { r: 0.35, g: 0.8, b: 0.55, a: 1 },
+      },
+    ],
+  }, { meshQuality: 1 }), []);
   const [projectStatus, setProjectStatus] = useState("draft");
   const [treeItems, setTreeItems] = useState<TreeItem[]>(createWelcomeTree);
   const [accentColor, setAccentColor] = useState<ColorValue>({
@@ -343,6 +388,7 @@ export const Welcome = () => {
                       error
                       defaultValue={-1}
                     />
+                    <Checkbox size="small" defaultChecked label={<Paragraph>Checkbox</Paragraph>} />
                   </Space>
                 </Space>
 
@@ -820,6 +866,37 @@ export const Welcome = () => {
                             dimensions={3}
                             layout="toolbar"
                             wide
+                          />
+                        </Space>
+                      </Card>
+                    </Col>
+                  </Row>
+                  <Row gap wide equalRows>
+                    <Col xs={24} md={12}>
+                      <Card pad wide grow fill>
+                        <Space direction="vertical" gap wide grow fill noWrap>
+                          <Paragraph><strong>GL Context Renderer</strong></Paragraph>
+                          <GLContextProvider grow fill wide>
+                            <GLRenderer
+                              mesh={previewMesh}
+                              wide
+                              fill
+                              cameraDistance={2.8}
+                              cameraOrbitSpeed={0.12}
+                              rendering={{ shadowsEnabled: true, lambertEnabled: false, shadowMode: "soft", shadowSoftness: 8, shadowOrthoSize: 4, bloomEnabled: true }}
+                              aria-label="Lit OakM shapes casting shadows on a floor"
+                            />
+                          </GLContextProvider>
+                        </Space>
+                      </Card>
+                    </Col>
+                    <Col xs={24} md={12}>
+                      <Card pad wide grow fill>
+                        <Space direction="vertical" gap wide fill align="stretch">
+                          <Paragraph><strong>Empty State</strong></Paragraph>
+                          <EmptyState
+                            icon={<Icon name="Folder" />}
+                            title={<Paragraph>No files yet</Paragraph>}
                           />
                         </Space>
                       </Card>

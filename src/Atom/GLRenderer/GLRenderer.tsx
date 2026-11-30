@@ -10,6 +10,14 @@ import { GLContext } from "../GLContextProvider/GLContextProvider";
 import { Quat4 } from "../../Utils/Quat4";
 import "./GLRenderer.css";
 
+const layoutParent = (canvas: HTMLCanvasElement | null) => {
+	let parent = canvas?.parentElement;
+	while (parent && window.getComputedStyle(parent).display === "contents") {
+		parent = parent.parentElement;
+	}
+	return parent;
+};
+
 const GLRenderer: React.FC<GLRendererProps> = ({
 	mesh,
 	width = "100%",
@@ -44,7 +52,7 @@ const GLRenderer: React.FC<GLRendererProps> = ({
 	const updateSize = useCallback(() => {
 		const canvas = canvasRef.current;
 		if (!canvas) return;
-		const parent = canvas.parentElement;
+		const parent = layoutParent(canvas);
 		if (!parent) return;
 		const parentRect = parent.getBoundingClientRect();
 
@@ -66,7 +74,7 @@ const GLRenderer: React.FC<GLRendererProps> = ({
 	useEffect(() => {
 		updateSize();
 		window.addEventListener("resize", updateSize);
-		const parent = canvasRef.current?.parentElement;
+		const parent = layoutParent(canvasRef.current);
 		const resizeObserver =
 			typeof ResizeObserver !== "undefined" && parent
 				? new ResizeObserver(updateSize)
