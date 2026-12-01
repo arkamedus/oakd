@@ -1,6 +1,8 @@
 .oakd.card.oakd-pill {
 	display: inline-flex;
 	align-items: center;
+	column-gap: var(--oakd-column-gap);
+	row-gap: var(--oakd-row-gap);
 	width: fit-content;
 	max-width: 100%;
 	border: 0;

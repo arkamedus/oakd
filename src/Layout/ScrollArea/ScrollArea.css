@@ -10,6 +10,7 @@
 .oakd-scroll-area--horizontal {
 	overflow-x: auto;
 	overflow-y: hidden;
+	overscroll-behavior: contain auto;
 }
 .oakd-scroll-area--both {
 	overflow: auto;

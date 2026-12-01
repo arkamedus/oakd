@@ -2,6 +2,12 @@
 	font-family: var(--oakd-font-family-display);
 }
 
+.oakd.title-small {
+	font-size: calc(var(--oakd-font-size) * 1.5);
+	line-height: calc(var(--oakd-line-height) * 1.5);
+	min-height: calc(var(--oakd-line-height) * 1.5);
+}
+
 .oakd.title-default {
 	font-size: calc(var(--oakd-font-size) * var(--oakd-font-scale-title));
 	line-height: calc(var(--oakd-line-height) * 2);

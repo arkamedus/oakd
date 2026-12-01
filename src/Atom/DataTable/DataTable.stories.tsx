@@ -148,7 +148,7 @@ const columns: DataTableColumn<ReleaseRow>[] = [
                 : "default"
         }
       >
-        {row.status}
+        <Paragraph>{row.status}</Paragraph>
       </Pill>
     ),
     xs: 12,
@@ -216,6 +216,7 @@ export const Default: Story = {
     getRowId: (row) => row.id,
     defaultPageSize: rows.length,
     pageSizeOptions: [rows.length],
+    pagination: false,
     onRowActivate: () => undefined,
     rowAriaLabel: (row) => `Open ${row.release}`,
   },

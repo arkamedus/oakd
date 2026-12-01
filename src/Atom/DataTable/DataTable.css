@@ -49,6 +49,7 @@
 .oakd-data-table__header {
   background: var(--oakd-card-ghost-color);
   color: var(--oakd-card-ghost-text);
+  border-radius: var(--oakd-radius);
 }
 
 .oakd-data-table__header .oakd.standardized-text {
@@ -60,9 +61,13 @@
 }
 .oakd-data-table__header th:first-child {
   border-inline-start: var(--oakd-border-width) solid var(--oakd-card-ghost-border);
+  border-start-start-radius: var(--oakd-radius);
+  border-end-start-radius: var(--oakd-radius);
 }
 .oakd-data-table__header th:last-child {
   border-inline-end: var(--oakd-border-width) solid var(--oakd-card-ghost-border);
+  border-start-end-radius: var(--oakd-radius);
+  border-end-end-radius: var(--oakd-radius);
 }
 .oakd-data-table__rows tr + tr td {
   border-top: var(--oakd-border-width) solid var(--oakd-card-default-border);

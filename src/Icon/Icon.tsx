@@ -1,6 +1,5 @@
 import React from "react";
 import { IconProps } from "./Icon.types";
-import "./Icon.css";
 import { _IconMap } from "./Icons.bin";
 import IconBase from "./IconBase";
 

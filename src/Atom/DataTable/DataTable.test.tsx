@@ -122,3 +122,22 @@ it("opts into fill with only the row list inside the scrolling region", () => {
   rerender(<DataTable columns={columns} rows={[]} getRowId={(row) => row.id} />);
   expect(container.querySelector(".oakd-data-table")).not.toHaveClass("fill");
 });
+
+it("disables pagination without slicing rows or losing sorting", () => {
+  const onPageChange = jest.fn();
+  render(<DataTable columns={columns} rows={[{ id: 1, name: "B" }, { id: 2, name: "A" }]}
+    getRowId={row => row.id} pagination={false} defaultPageSize={1} page={9} onPageChange={onPageChange} />);
+  expect(screen.getAllByRole("cell")).toHaveLength(2);
+  expect(screen.queryByText("Rows per page")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "2" })).not.toBeInTheDocument();
+  expect(onPageChange).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Sort by" }));
+  fireEvent.click(screen.getByRole("option", { name: "Name" }));
+  expect(screen.getAllByRole("cell").map(cell => cell.textContent)).toEqual(["A", "B"]);
+});
+
+it("preserves column headers without rows when empty is null", () => {
+  render(<DataTable columns={columns} rows={[]} getRowId={row => row.id} pagination={false} empty={null} />);
+  expect(screen.getByRole("columnheader", { name: "Name" })).toBeInTheDocument();
+  expect(screen.queryByText("No results")).not.toBeInTheDocument();
+});

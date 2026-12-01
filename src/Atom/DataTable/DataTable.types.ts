@@ -53,6 +53,7 @@ export interface DataTableColumn<T> {
 
 export interface DataTableProps<T> {
   fill?: boolean;
+  pagination?: boolean;
   columns: readonly DataTableColumn<T>[];
   rows: readonly T[];
   getRowId: (row: T) => React.Key;

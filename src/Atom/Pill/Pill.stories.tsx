@@ -12,6 +12,9 @@ type Story = StoryObj<typeof Pill>;
 export const Variations: Story = {
   render: () => (
     <Space direction="vertical" gap wide>
+      <Paragraph>
+        Inline <Pill size="small">text</Pill> and <Pill size="small" icon="Check">icon</Pill> pills.
+      </Paragraph>
       <Space gap>
         {(["small", "default", "large"] as const).map((size) => (
           <Pill key={size} size={size} icon="Plus">

@@ -6,10 +6,6 @@
   color: inherit;
 }
 
-.oakd-markdown-renderer code {
-  font-family: var(--oakd-font-family-mono);
-}
-
 .oakd-markdown-renderer img {
   max-width: 100%;
   height: auto;
@@ -32,11 +28,16 @@
 .oakd-markdown-renderer ul,
 .oakd-markdown-renderer ol {
   margin: 0;
-  padding-left: calc(var(--oakd-leading) * 1.25);
+  padding-inline-start: calc(var(--oakd-line-height) + var(--oakd-leading));
+  list-style-position: outside;
 }
 
 .oakd-markdown-renderer li {
   margin: 0;
+}
+
+.oakd-markdown-renderer li > .paragraph + .paragraph {
+  margin-block-start: var(--oakd-row-gap);
 }
 
 .oakd-markdown-renderer pre {

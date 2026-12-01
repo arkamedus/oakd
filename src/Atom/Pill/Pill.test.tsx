@@ -7,6 +7,17 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import postcss from "postcss";
 
+it.each([undefined, "Check"] as const)("stays inline inside a Paragraph with icon %s", (icon) => {
+  const { container } = render(<Paragraph>Before <Pill size="small" icon={icon}>Ready</Pill> after</Paragraph>);
+  const pill = screen.getByText("Ready");
+  expect(pill.tagName).toBe("SPAN");
+  expect(pill).toHaveClass("size-small");
+  expect(pill.querySelector("div,p")).toBeNull();
+  expect(container.querySelectorAll("p")).toHaveLength(1);
+  expect(pill.parentElement).toHaveTextContent("Before Ready after");
+  if (icon) expect(pill.querySelector(".icon")).toHaveClass("icon-small");
+});
+
 const styles = postcss.parse(
   readFileSync(join(__dirname, "../../index.css"), "utf8") +
   readFileSync(join(__dirname, "Pill.css"), "utf8"),

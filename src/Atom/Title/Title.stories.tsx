@@ -34,9 +34,11 @@ export const Multiline = () => (
 );
 export const WithIcon = () => (
 	<Space direction="vertical" gap>
-		<TitleSizes>
-			Assets <IconFolder size={"large"} />
-		</TitleSizes>
+        {(["small", "default", "large", "huge"] as const).map(size => (
+          <Title key={size} size={size}>
+            Assets <IconFolder />
+          </Title>
+        ))}
 		<Paragraph>
 			Use titles to anchor sections and orient the reader quickly.
 		</Paragraph>

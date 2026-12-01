@@ -1,10 +1,12 @@
-import React from "react";
+import React, { useContext } from "react";
+import { IconSizeContext } from "./IconSizeContext";
 import { IconProps } from "./Icon.types";
+import "./Icon.css";
 
 const IconBase: React.FC<IconProps> = ({
 	name: _name,
 	style,
-	size = "default",
+	size: requestedSize = "default",
 	className = "",
 	spin = false,
 	flipH = false,
@@ -19,6 +21,7 @@ const IconBase: React.FC<IconProps> = ({
 	"aria-hidden": ariaHidden,
 	...props
 }) => {
+	const size = useContext(IconSizeContext) ?? requestedSize;
 	const resolvedSrc =
 		typeof src === "string"
 			? src

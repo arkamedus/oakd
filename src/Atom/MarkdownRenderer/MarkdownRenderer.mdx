@@ -8,8 +8,18 @@ import meta from './MarkdownRenderer.stories';
 The `MarkdownRenderer` component previews markdown using oakd typography and
 oakd code blocks.
 
+Lists support nested items, continuation paragraphs, code blocks, and numbered
+starts with either `1.` or `1)`. Inline formatting supports both emphasis
+delimiters, nested emphasis, reference links, escapes, and hard line breaks.
+Blockquotes can nest; headings can use underline syntax; code blocks can use
+backtick fences, tilde fences, or indentation.
+
+GitHub-style pipe tables render through DataTable with aligned columns and no
+pagination controls. Cells support inline formatting, including `~~strikethrough~~`,
+icons, and inline-code Pills.
+
 It also supports the chat-style content that already exists in oakd:
-- `THINK` / assistant segment markers
+- `THINK` / assistant segment markers, with think content rendered as a blockquote
 - inline oakd icons with `[icon:Name]`
 - streaming spinner state with `isRendering`
 - emoticon shortcuts rendered through the icon pack

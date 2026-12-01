@@ -40,6 +40,7 @@ const compareSortValues = (
 
 export default function DataTable<T>({
   fill = false,
+  pagination = true,
   columns,
   rows,
   getRowId,
@@ -111,8 +112,8 @@ export default function DataTable<T>({
   const rowCount = totalRows ?? sortedRows.length;
   const maxPage = Math.max(1, Math.ceil(rowCount / activePageSize));
   const requestedPage = page ?? internalPage;
-  const activePage = Math.min(requestedPage, maxPage);
-  const displayedRows = serverMode
+  const activePage = pagination ? Math.min(requestedPage, maxPage) : 1;
+  const displayedRows = !pagination || serverMode
     ? sortedRows
     : sortedRows.slice(
         (activePage - 1) * activePageSize,
@@ -139,10 +140,10 @@ export default function DataTable<T>({
   };
 
   useEffect(() => {
-    if (requestedPage <= maxPage) return;
+    if (!pagination || requestedPage <= maxPage) return;
     if (page === undefined) setInternalPage(maxPage);
     onPageChange?.(maxPage);
-  }, [maxPage, onPageChange, page, requestedPage]);
+  }, [maxPage, onPageChange, page, requestedPage, pagination]);
 
   return (
     <Space className={["oakd-data-table", className].filter(Boolean).join(" ")} direction="vertical" gap wide fill={fill} noWrap>
@@ -174,7 +175,7 @@ export default function DataTable<T>({
         </HorizontalScroll>
       ) : null}
 
-      {sortableColumns.length || pageSizeOptions.length > 1 ? (
+      {sortableColumns.length || (pagination && pageSizeOptions.length > 1) ? (
         <Row gap wide>
           <Col xs={24} md={12}>
             {sortableColumns.length ? (
@@ -216,7 +217,7 @@ export default function DataTable<T>({
               </Space>
             ) : null}
           </Col>
-          <Col xs={24} md={12}>
+          {pagination && <Col xs={24} md={12}>
             <Space gap justify="end" align="center" wide>
               <Paragraph>Rows per page</Paragraph>
               <Select
@@ -228,7 +229,7 @@ export default function DataTable<T>({
                 onChange={updatePageSize}
               />
             </Space>
-          </Col>
+          </Col>}
         </Row>
       ) : null}
 
@@ -236,7 +237,7 @@ export default function DataTable<T>({
         <Card pad wide variant="ghost" role="status" className="oakd-data-table__body">
           {loadingContent}
         </Card>
-      ) : displayedRows.length ? (
+      ) : displayedRows.length || empty === null ? (
         <ScrollArea orientation="horizontal" wide className="oakd-data-table__body oakd-data-table__scroll">
           <table className="oakd-data-table__table" aria-label={title} style={tableColumns}>
             <thead className="oakd-data-table__header">
@@ -289,7 +290,7 @@ export default function DataTable<T>({
         </Card>
       )}
 
-      <Row gap wide>
+      {pagination && <Row gap wide>
         <Col xs={24} md={12}>
           <Space align="center" wide fill>
             <Paragraph>
@@ -311,7 +312,7 @@ export default function DataTable<T>({
             />
           </Space>
         </Col>
-      </Row>
+      </Row>}
     </Space>
   );
 }

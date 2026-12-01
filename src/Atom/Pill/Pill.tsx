@@ -2,7 +2,6 @@ import React, { forwardRef } from "react";
 import { sizeMinusOne } from "../../Core/Core.utils";
 import { CoreIconNameType } from "../../Icon/Icons.bin";
 import Icon from "../../Icon/Icon";
-import Space from "../Space/Space";
 import "./Pill.css";
 import { PillProps } from "./Pill.types";
 
@@ -38,14 +37,12 @@ const Pill = forwardRef<HTMLSpanElement, PillProps>(
           .filter(Boolean)
           .join(" ")}
       >
-        <Space gap align="center" noWrap>
-          {icon && typeof icon === "string" ? (
-            <Icon name={icon as CoreIconNameType} size={sizeMinusOne(size)} />
-          ) : (
-            icon
-          )}
-          {children}
-        </Space>
+        {icon && typeof icon === "string" ? (
+          <Icon name={icon as CoreIconNameType} size={sizeMinusOne(size)} />
+        ) : (
+          icon
+        )}
+        {children}
       </span>
     );
   },

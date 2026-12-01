@@ -1,10 +1,10 @@
 import React from "react";
+import { IconSizeContext } from "../../Icon/IconSizeContext";
 import { TitleProps } from "./Title.types";
 import "./Title.css";
 
 const Title: React.FC<TitleProps> = ({
 	id,
-	key,
 	children,
 	style,
 	size = "default",
@@ -25,12 +25,13 @@ const Title: React.FC<TitleProps> = ({
 		<h1
 			{...rest}
 			id={id}
-			key={key}
 			data-testid={"Title"}
 			style={style}
 			className={classNames.join(" ")}
 		>
-			{children}
+			<IconSizeContext.Provider value={size === "small" ? "default" : "large"}>
+				{children}
+			</IconSizeContext.Provider>
 		</h1>
 	);
 };
