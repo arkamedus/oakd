@@ -147,6 +147,8 @@ it.each(["", "text", "unknown"])("leaves %s fences uncolored", (language) => {
 
 it.each([
   ["javascript", "const status = true;", ".tok-keyword", "const"],
+  ["python", "def ready(): return True", ".tok-keyword", "def"],
+  ["py", "print(True)", ".tok-builtin", "print"],
   ["js", "const status = true;", ".tok-keyword", "const"],
   ["typescript", "type Status = string;", ".tok-keyword", "type"],
   ["ts", "type Status = string;", ".tok-keyword", "type"],
@@ -319,6 +321,8 @@ it("supports underlined headings and large heading icons", () => {
 it.each([
   ["    const value = 1;\n    next();", "const value = 1;\nnext();"],
   ["~~~js\nconst value = 1;\n~~~", "const value = 1;"],
+  ["'''js\nconst value = 1;\n'''", "const value = 1;"],
+  ["''''\n'''\n```\n~~~~\n''''", "'''\n```\n~~~~"],
   ["````js\n```\nconst value = 1;\n````", "```\nconst value = 1;"],
 ])(
   "renders code blocks without interpreting their contents: %s",
@@ -327,6 +331,19 @@ it.each([
     expect(screen.getByTestId("CodeAreaTextarea")).toHaveValue(expected);
   },
 );
+
+it("preserves custom tokens inside single-quote fences and resumes assistant text afterward", () => {
+  const { container } = render(<MarkdownRenderer content={"<|THINK|>'''js\n<|ASSISTANT|>[icon:Check] =D\n'''\n<|ASSISTANT|>Done"} />);
+  expect(screen.getByTestId("CodeAreaTextarea")).toHaveValue("<|ASSISTANT|>[icon:Check] =D");
+  expect(container.querySelector("blockquote")).toContainElement(screen.getByTestId("CodeAreaTextarea"));
+  expect(screen.getByText("Done").closest("blockquote")).toBeNull();
+  expect(screen.queryByTestId("Icon")).not.toBeInTheDocument();
+});
+
+it("highlights the declared language in single-quote fences", () => {
+  const { container } = render(<MarkdownRenderer markdown={"'''javascript\nconst ready = true;\n'''"} />);
+  expect(container.querySelector(".tok-keyword")).toHaveTextContent("const");
+});
 
 it("supports code spans containing backticks", () => {
   const { container } = render(<MarkdownRenderer markdown="`` a ` b ``" />);

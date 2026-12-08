@@ -47,6 +47,17 @@ export function formatWorkspace(workspace: WorkspaceSummary): string {
 }`,
     rules: getCodeAreaRules("typescript"),
   },
+  python: {
+    label: "Python",
+    code: `# Summarize ready releases
+def summarize(releases: list) -> str:
+    """Build a release summary."""
+    ready = [release for release in releases if release["ready"] is True]
+    return f"Ready releases: {len(ready)}"
+
+print(summarize([{"ready": True}, {"ready": False}]))`,
+    rules: getCodeAreaRules("python"),
+  },
   bash: {
     label: "Bash",
     code: `#!/usr/bin/env bash

@@ -20,6 +20,15 @@ function getDefaultJsRules(): CodeAreaTokenRule[] {
 
 const languageRules: Record<string, CodeAreaTokenRule[]> = {
   javascript: getDefaultJsRules(),
+  python: [
+    { className: "tok-string", regex: /(?:\b(?:br|rb|fr|rf|r|u|b|f))?(?:"""(?:\\[\s\S]|(?!""")[^\\])*"""|'''(?:\\[\s\S]|(?!''')[^\\])*'''|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')/gi },
+    { className: "tok-comment", regex: /#.*$/gm },
+    { className: "tok-boolean", regex: /\b(?:True|False|None)\b/g },
+    { className: "tok-number", regex: /\b(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?[\d_]+)?[jJ]?)\b|\.[\d_]+(?:[eE][+-]?[\d_]+)?[jJ]?\b/g },
+    { className: "tok-keyword", regex: /\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b/g },
+    { className: "tok-type", regex: /\b(?:bool|bytes|bytearray|complex|dict|float|frozenset|int|list|object|set|str|tuple|type)\b/g },
+    { className: "tok-builtin", regex: /\b(?:abs|all|any|enumerate|filter|input|isinstance|issubclass|iter|len|map|max|min|next|open|print|range|repr|reversed|round|sorted|sum|super|zip)\b/g },
+  ],
   typescript: [
     { className: "tok-comment", regex: /\/\*[\s\S]*?\*\//g },
     { className: "tok-comment", regex: /\/\/.*$/gm },
@@ -105,6 +114,7 @@ const languageRules: Record<string, CodeAreaTokenRule[]> = {
 };
 const aliases: Record<string, string> = {
   js: "javascript",
+  py: "python",
   jsx: "javascript",
   ts: "typescript",
   tsx: "typescript",

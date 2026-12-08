@@ -83,6 +83,17 @@ console.log(status);
 const fencedWithTildes = true;
 ~~~
 
+'''javascript
+const fencedWithQuotes = true;
+'''
+
+'''python
+def greet(name: str) -> str:
+    return f"Hello, {name}"
+
+print(greet("OakD"))
+'''
+
     const indentedCode = true;
 
 ## javascript

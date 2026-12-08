@@ -22,7 +22,7 @@ const normalizeLabel = (label: string) =>
 const unescape = (text: string) =>
   text.replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/g, "$1");
 const indentOf = (line: string) => line.match(/^ */)![0].length;
-const fenceOf = (line: string) => line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+const fenceOf = (line: string) => line.match(/^ {0,3}(`{3,}|~{3,}|'{3,})(.*)$/);
 const ruleOf = (line: string) =>
   /^ {0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/.test(line);
 const headingOf = (line: string) =>

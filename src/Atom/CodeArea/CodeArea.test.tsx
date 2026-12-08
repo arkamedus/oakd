@@ -116,3 +116,16 @@ it("forwards textarea attributes and composes selection, scroll, and Tab handler
   expect(key).toHaveBeenCalledTimes(1);
   expect(input).toHaveValue("hello");
 });
+
+it.each(["python", "py"])("highlights %s using shared OakD token classes", (language) => {
+  const source = '# Example\ndef ready(value: int):\n    """A multiline\ndocstring"""\n    label = f"Ready {value}"\n    return True if value > 1_000 else None\nprint(ready(0xFF))';
+  const { container } = render(<CodeArea language={language} value={source} />);
+  expect(container.querySelector(".tok-comment")).toHaveTextContent("# Example");
+  expect(container.querySelector(".tok-keyword")).toHaveTextContent("def");
+  expect(container.querySelector(".tok-type")).toHaveTextContent("int");
+  expect(container.querySelector(".tok-string")).toHaveTextContent('"""A multiline docstring"""');
+  expect(container.querySelector(".tok-boolean")).toHaveTextContent("True");
+  expect(container.querySelector(".tok-number")).toHaveTextContent("1_000");
+  expect(container.querySelector(".tok-builtin")).toHaveTextContent("print");
+  expect(screen.getByTestId("CodeAreaTextarea")).toHaveValue(source);
+});
