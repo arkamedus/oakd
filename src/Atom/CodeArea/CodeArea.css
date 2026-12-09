@@ -15,6 +15,18 @@
   box-sizing: border-box;
 }
 
+.oakd.codearea-container.standardized-text {
+  font-family: var(--oakd-code-font-family);
+  font-size: var(--oakd-code-font-size);
+  font-weight: var(--oakd-code-font-weight);
+  line-height: var(--oakd-code-line-height);
+  letter-spacing: var(--oakd-code-letter-spacing);
+  tab-size: var(--oakd-code-tab-size);
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+
 .oakd.codearea-container.size-small {
   --oakd-code-padding-y: 0;
 }
@@ -79,15 +91,12 @@
 .oakd .codearea-highlight,
 .oakd .codearea-code,
 .oakd .codearea-textarea {
-  font-family: var(--oakd-code-font-family);
-  font-size: var(--oakd-code-font-size);
-  font-weight: var(--oakd-code-font-weight);
-  line-height: var(--oakd-code-line-height);
-  letter-spacing: var(--oakd-code-letter-spacing);
-  tab-size: var(--oakd-code-tab-size);
-  font-kerning: none;
-  font-variant-ligatures: none;
-  font-feature-settings: "liga" 0, "calt" 0;
+  font: inherit;
+  letter-spacing: inherit;
+  tab-size: inherit;
+  font-kerning: inherit;
+  font-variant-ligatures: inherit;
+  font-feature-settings: inherit;
   white-space: pre;
 }
 
