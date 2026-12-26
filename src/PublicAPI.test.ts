@@ -23,6 +23,7 @@ describe("public API", () => {
       "colorToHex",
       "normalizeColorValue",
       "ThumbnailGrid",
+      "Timeline",
       "Tabs",
       "Tab",
     ].forEach((name) => expect(OakD).toHaveProperty(name));

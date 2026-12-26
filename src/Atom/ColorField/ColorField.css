@@ -63,6 +63,9 @@
 
 @media (max-width: 576px) {
 	.oakd-dropdown-content.oakd.card.fixed.oakd-color-field {
+		box-sizing: border-box;
+		left: var(--oakd-leading);
+		right: auto;
 		min-width: calc(100vw - (var(--oakd-leading) * 2));
 	}
 }

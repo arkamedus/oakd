@@ -493,31 +493,27 @@ export const Welcome = () => {
                       direction={"bottom-right"}
                       closeOnSelect
                     >
-                      <Content style={{ minWidth: 240, textAlign: "left" }}>
-                        <ActionList role="menu" divided={false}>
-                          <ActionListItem
-                            role="menuitem"
-                            leading={<Icon name="Eye" size="small" />}
-                            title={<Paragraph>Request review</Paragraph>}
-                            onClick={() => undefined}
-                          />
-                          <ActionListItem
-                            role="menuitem"
-                            leading={<Icon name="Check" size="small" />}
-                            title={<Paragraph>Publish project</Paragraph>}
-                            onClick={() => undefined}
-                          />
-                        </ActionList>
+                      <ActionList role="menu" divided={false}>
+                        <ActionListItem
+                          role="menuitem"
+                          leading={<Icon name="Eye" size="small" />}
+                          title={<Paragraph>Request review</Paragraph>}
+                          onClick={() => undefined}
+                        />
+                        <ActionListItem
+                          role="menuitem"
+                          leading={<Icon name="Check" size="small" />}
+                          title={<Paragraph>Publish project</Paragraph>}
+                          onClick={() => undefined}
+                        />
                         <Divider />
-                        <ActionList role="menu" divided={false}>
-                          <ActionListItem
-                            role="menuitem"
-                            leading={<Icon name="Note" size="small" />}
-                            title={<Paragraph>Return to draft</Paragraph>}
-                            onClick={() => undefined}
-                          />
-                        </ActionList>
-                      </Content>
+                        <ActionListItem
+                          role="menuitem"
+                          leading={<Icon name="Note" size="small" />}
+                          title={<Paragraph>Return to draft</Paragraph>}
+                          onClick={() => undefined}
+                        />
+                      </ActionList>
                     </Dropdown>
                   </Space>
                   <CodeArea

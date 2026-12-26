@@ -29,6 +29,7 @@ import LabelBars from "./Atom/LabelBars/LabelBars";
 import Announcement from "./Atom/Announcement/Announcement";
 import ContextMenu from "./Atom/ContextMenu/ContextMenu";
 import HorizontalScroll from "./Atom/HorizontalScroll/HorizontalScroll";
+import Timeline from "./Atom/Timeline/Timeline";
 import Tree from "./Atom/Tree/Tree";
 import GLContextProvider from "./Atom/GLContextProvider/GLContextProvider";
 import GLRenderer from "./Atom/GLRenderer/GLRenderer";
@@ -89,6 +90,7 @@ export {
 	Announcement,
 	ContextMenu,
 	HorizontalScroll,
+	Timeline,
 	Tree,
 	GLContextProvider,
 	GLRenderer,
@@ -116,6 +118,16 @@ export {
 	ThumbnailGrid,
 };
 
+export type {
+	TimelineProps,
+	TimelineTrack,
+	TimelineGroup,
+	TimelineKeyframe,
+	TimelineSelection,
+	TimelineRowContext,
+	TimelineMenuAction,
+	TimelineMenuContext,
+} from "./Atom/Timeline/Timeline.types";
 export * from "./Icon/Icons.bin";
 export type {
 	AppShellProps,
