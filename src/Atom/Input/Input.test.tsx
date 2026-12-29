@@ -20,6 +20,50 @@ describe("Input Component", () => {
 
   const renderComponent = () => render(<Input {...props} />);
 
+  it("commits once per controlled update without mirroring values into state", () => {
+    const commits = jest.fn();
+    const frame = (value: number) => (
+      <React.Profiler id="input" onRender={commits}>
+        <Input type="number" value={value} />
+      </React.Profiler>
+    );
+    const { rerender } = render(frame(0));
+    commits.mockClear();
+    for (let i = 1; i <= 60; i++) rerender(frame(i / 60));
+    expect(screen.getByRole("spinbutton")).toHaveValue(1);
+    expect(commits).toHaveBeenCalledTimes(60);
+  });
+
+  it("holds a cleared number until blur, a new value, or a new type", () => {
+    const { rerender } = render(<Input type="number" value={3} />);
+    const input = screen.getByRole("spinbutton");
+    const clear = () => fireEvent.change(input, { target: { value: "" } });
+    clear();
+    rerender(<Input type="number" value={3} />);
+    expect(input).toHaveValue(null);
+    fireEvent.blur(input);
+    expect(input).toHaveValue(3);
+    clear();
+    rerender(<Input type="number" value={4} />);
+    expect(input).toHaveValue(4);
+    clear();
+    rerender(<Input type="text" value={4} />);
+    expect(input).toHaveValue("4");
+  });
+
+  it("retains the latest value when control is released and accepts further typing", () => {
+    const { rerender } = render(<Input value="first" />);
+    const input = screen.getByRole("textbox");
+    rerender(<Input value="latest" />);
+    rerender(<Input />);
+    expect(input).toHaveValue("latest");
+    fireEvent.change(input, { target: { value: "typed" } });
+    expect(input).toHaveValue("typed");
+    rerender(<Input value="controlled" />);
+    rerender(<Input />);
+    expect(input).toHaveValue("controlled");
+  });
+
   it("supports uncontrolled typing and preserves native attributes", () => {
     props.name = "query";
     props.autoComplete = "off";

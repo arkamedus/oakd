@@ -2,6 +2,7 @@ import React, {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -72,17 +73,20 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
       setHasError(error);
     }, [error]);
 
-    // Sync internal value when the component is controlled.
-    useEffect(() => {
-      if (isControlled) {
-        setInternalValue(value ?? "");
+    // Controlled updates render directly from props. Only seed local state
+    // when the parent hands control back to the input.
+    const previous = useRef({ value, type });
+    useLayoutEffect(() => {
+      const last = previous.current;
+      previous.current = { value, type };
+      if (value === undefined && last.value !== undefined) {
+        setInternalValue(last.value);
       }
-    }, [isControlled, value]);
-
-    // Numeric consumers keep their last valid value while an empty draft is edited.
-    useEffect(() => {
-      setNumberEmpty(false);
-    }, [value, type]);
+      // A cleared numeric draft survives until blur or an external change.
+      if (numberEmpty && (last.type !== type || !Object.is(last.value, value))) {
+        setNumberEmpty(false);
+      }
+    }, [value, type, numberEmpty]);
 
     const renderedValue = isControlled
       ? numberEmpty

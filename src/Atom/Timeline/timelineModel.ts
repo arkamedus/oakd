@@ -1,8 +1,13 @@
 import {
+	TimelineKeyframe,
 	TimelineProps,
 	TimelineSelection,
 	TimelineTrack,
 } from "./Timeline.types";
+
+export function blockDuration({ time, duration = 0 }: TimelineKeyframe) {
+	return duration > 0 && Number.isFinite(time + duration) ? duration : 0;
+}
 
 export function buildTimeline(tracks: TimelineProps["tracks"]) {
 	let end = 0;
@@ -12,11 +17,19 @@ export function buildTimeline(tracks: TimelineProps["tracks"]) {
 		children: readonly TimelineTrack[],
 	) {
 		const byTime = new Map<number, TimelineSelection>();
+		const blocks: TimelineSelection[] = [];
 		for (const track of children) {
 			for (const keyframe of track.keyframes) {
 				const { time } = keyframe;
 				if (!Number.isFinite(time) || time < 0) continue;
-				end = Math.max(end, time);
+				const duration = blockDuration(keyframe);
+				end = Math.max(end, time + duration);
+				// Keep a cue snapped to a protected block independently draggable.
+				// Group rows still summarize everything at the same instant.
+				if (duration && row === track && track.allowBlockOverlap === false) {
+					blocks.push({ row, time, entries: [{ track, keyframe }] });
+					continue;
+				}
 				const marker: TimelineSelection = byTime.get(time) ?? {
 					row,
 					time,
@@ -26,7 +39,9 @@ export function buildTimeline(tracks: TimelineProps["tracks"]) {
 				byTime.set(time, marker);
 			}
 		}
-		return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
+		return blocks
+			.concat(Array.from(byTime.values()))
+			.sort((a, b) => a.time - b.time);
 	}
 	const rows = tracks.flatMap((row) => {
 		const group = "tracks" in row ? row : undefined;

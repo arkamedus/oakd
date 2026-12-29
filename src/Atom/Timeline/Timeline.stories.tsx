@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Meta, StoryObj } from "@storybook/react";
 import { useArgs } from "@storybook/preview-api";
-import { fn } from "@storybook/test";
+import { expect, fn, userEvent } from "@storybook/test";
 import Icon from "../../Icon/Icon";
 import Col from "../../Layout/Column/Column";
 import Row from "../../Layout/Row/Row";
@@ -171,6 +171,7 @@ const meta: Meta<typeof Timeline> = {
 		controls: {
 			include: [
 				"duration",
+				"playbackEnd",
 				"time",
 				"zoom",
 				"tracks",
@@ -420,8 +421,28 @@ export const Default: Story = {
 };
 
 export const ContextMenuActions: Story = {
+	play: async ({ canvasElement }) => {
+		const trigger = canvasElement.querySelector<HTMLElement>(
+			'[aria-label^="Track actions:"]',
+		);
+		if (!trigger) return;
+		await userEvent.click(trigger);
+		try {
+			const menu = document.getElementById(
+				trigger.getAttribute("aria-controls")!,
+			)!;
+			const bounds = menu.getBoundingClientRect();
+			await expect(bounds.left).toBeGreaterThanOrEqual(0);
+			await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);
+			await expect(menu.scrollWidth).toBe(menu.clientWidth);
+		} finally {
+			await userEvent.click(trigger);
+		}
+	},
 	render: function Render(args) {
 		const [, update] = useArgs<TimelineProps>();
+		const [selectedMarker, setSelectedMarker] =
+			useState<TimelineProps["selectedMarker"]>(null);
 		const seek: TimelineMenuAction = {
 			id: "seek",
 			label: "Move playhead here",
@@ -479,6 +500,19 @@ export const ContextMenuActions: Story = {
 			<Timeline
 				{...args}
 				tracks={rows}
+				selectedMarker={selectedMarker}
+				onSelectionChange={(marker) => {
+					const entry = marker?.entries[0];
+					setSelectedMarker(
+						marker && entry
+							? {
+									rowId: marker.row.id,
+									trackId: entry.track.id,
+									keyframeId: entry.keyframe.id,
+								}
+							: null,
+					);
+				}}
 				contextMenuActions={[seek, remove]}
 				onTimeChange={(time) => update({ time })}
 				onZoomChange={(zoom) => update({ zoom })}
@@ -550,6 +584,35 @@ export const Fill: Story = {
 
 export const Scrollable: Story = {
 	parameters: { layout: "fullscreen" },
+	play: async ({ canvasElement }) => {
+		const viewport = canvasElement.querySelector<HTMLElement>(
+			".oakd-timeline__viewport",
+		)!;
+		const ruler = viewport.querySelector(".oakd-timeline__ruler")!;
+		const footer = canvasElement.querySelector(".oakd-timeline__footer")!;
+		const top = (element: Element) => element.getBoundingClientRect().top;
+		const before = [top(ruler), top(footer), viewport.scrollLeft];
+		await expect(viewport).toHaveClass("oakd-scroll-area--scrollbar-hidden");
+		await expect(
+			canvasElement.querySelectorAll('[role="scrollbar"]'),
+		).toHaveLength(
+			Number(viewport.scrollWidth > viewport.clientWidth) +
+				Number(viewport.scrollHeight > viewport.clientHeight),
+		);
+		await expect(
+			canvasElement.querySelectorAll('input[type="range"]'),
+		).toHaveLength(1);
+		await expect(getComputedStyle(viewport).overscrollBehaviorY).toBe("none");
+		const previous = viewport.scrollTop;
+		viewport.scrollTop = viewport.scrollHeight;
+		try {
+			await expect([top(ruler), top(footer), viewport.scrollLeft]).toEqual(
+				before,
+			);
+		} finally {
+			viewport.scrollTop = previous;
+		}
+	},
 	args: {
 		grow: true,
 		zoom: 2,
@@ -567,6 +630,142 @@ export const Scrollable: Story = {
 					onZoomChange={(zoom) => update({ zoom })}
 				/>
 			</Page>
+		);
+	},
+};
+
+export const DurationBlocks: Story = {
+	play: async ({ canvasElement }) => {
+		const blocks = canvasElement.querySelectorAll<HTMLElement>(
+			".oakd-timeline__block[title]",
+		);
+		for (const block of Array.from(blocks)) {
+			const label = block.querySelector(".oakd.paragraph")!;
+			const minWidth = parseFloat(getComputedStyle(block).fontSize) * 3;
+			if (block.clientWidth < minWidth - 1) {
+				await expect(label).not.toBeVisible();
+				await expect(block.getAttribute("aria-label")).toContain(block.title);
+			} else if (block.clientWidth > minWidth + 1) {
+				await expect(label).toBeVisible();
+			}
+		}
+	},
+	args: {
+		// Leave room to Control-drag either edge of Interview to the playhead.
+		time: 5.5,
+		duration: 12,
+		playbackEnd: 6.5,
+		tracks: [
+			{
+				id: "audio",
+				label: "Audio",
+				tracks: [
+					{
+						id: "voice",
+						label: "Voiceover",
+						allowBlockOverlap: false,
+						keyframes: [
+							{
+								id: "intro",
+								time: 0,
+								duration: 2,
+								label: "Intro",
+								draggable: false,
+							},
+							{
+								id: "interview",
+								time: 3,
+								duration: 5,
+								label: "Interview",
+								resizable: true,
+							},
+							{ id: "outro", time: 10.5, duration: 1, label: "Outro" },
+							{ id: "cue", time: 9 },
+						],
+					},
+					{
+						id: "effects",
+						label: "Effects",
+						keyframes: [
+							{
+								id: "a",
+								time: 2,
+								duration: 0.5,
+								label: "Transition sound effect",
+								resizable: true,
+							},
+							{ id: "b", time: 6, duration: 1 },
+						],
+					},
+				],
+			},
+			track("cues", "Cues", "Flag", [0, 2, 3, 8]),
+			track("titles", "Titles", "Layers", []),
+		],
+	},
+	render: function Render(args) {
+		const [, update] = useArgs<TimelineProps>();
+		const [preview, setPreview] =
+			useState<Parameters<NonNullable<TimelineProps["onKeyframePreview"]>>[0]>(
+				null,
+			);
+		const [alternate, setAlternate] = useState(false);
+		return (
+			<Timeline
+				{...args}
+				renderBlock={({ entries }) => {
+					const { keyframe } = entries[0];
+					if (keyframe.id !== "interview") return;
+					return (
+						<Space
+							wide
+							fill
+							align="center"
+							onDoubleClick={() => setAlternate((value) => !value)}
+						>
+							<Paragraph>
+								<small>
+									{keyframe.label} · Take {alternate ? "B" : "A"}
+								</small>
+							</Paragraph>
+						</Space>
+					);
+				}}
+				actions={
+					preview && (
+						<Paragraph aria-label="Drag timing">
+							<small>
+								{preview.time.toFixed(2)}s
+								{preview.duration !== undefined &&
+									` · ${preview.duration.toFixed(2)}s`}
+							</small>
+						</Paragraph>
+					)
+				}
+				onKeyframePreview={setPreview}
+				onKeyframeChange={({ entries }, time, duration) => {
+					const edit = (track: TimelineTrack) => ({
+						...track,
+						keyframes: track.keyframes.map((key) =>
+							entries.some(
+								(entry) =>
+									entry.track.id === track.id && entry.keyframe.id === key.id,
+							)
+								? { ...key, time, duration: duration ?? key.duration }
+								: key,
+						),
+					});
+					update({
+						tracks: args.tracks.map((row) =>
+							"tracks" in row
+								? { ...row, tracks: row.tracks.map(edit) }
+								: edit(row),
+						),
+					});
+				}}
+				onTimeChange={(time) => update({ time })}
+				onZoomChange={(zoom) => update({ zoom })}
+			/>
 		);
 	},
 };

@@ -13,6 +13,7 @@ import IAlignBetween from "./asset/oakd_IconAlignBetween.svg";
 import IAlignCenter from "./asset/oakd_IconAlignCenter.svg";
 import IAlignStart from "./asset/oakd_IconAlignStart.svg";
 import IAngle from "./asset/oakd_IconAngle.svg";
+import IAnimate from "./asset/oakd_IconAnimate.svg";
 import IApproximate from "./asset/oakd_IconApproximate.svg";
 import IApps from "./asset/oakd_IconApps.svg";
 import IArchway from "./asset/oakd_IconArchway.svg";
@@ -32,10 +33,12 @@ import IBasket from "./asset/oakd_IconBasket.svg";
 import IBell from "./asset/oakd_IconBell.svg";
 import IBlock from "./asset/oakd_IconBlock.svg";
 import IBluetooth from "./asset/oakd_IconBluetooth.svg";
+import IBoat from "./asset/oakd_IconBoat.svg";
 import IBold from "./asset/oakd_IconBold.svg";
 import IBone from "./asset/oakd_IconBone.svg";
 import IBook from "./asset/oakd_IconBook.svg";
 import IBookmark from "./asset/oakd_IconBookmark.svg";
+import IBoolean from "./asset/oakd_IconBoolean.svg";
 import IBow from "./asset/oakd_IconBow.svg";
 import IBowl from "./asset/oakd_IconBowl.svg";
 import IBracketCurly from "./asset/oakd_IconBracketCurly.svg";
@@ -114,6 +117,8 @@ import IEye from "./asset/oakd_IconEye.svg";
 import IFaceID from "./asset/oakd_IconFaceID.svg";
 import IFactory from "./asset/oakd_IconFactory.svg";
 import IFan from "./asset/oakd_IconFan.svg";
+import IFastForward from "./asset/oakd_IconFastForward.svg";
+import IFieldOfView from "./asset/oakd_IconFieldOfView.svg";
 import IFile from "./asset/oakd_IconFile.svg";
 import IFilmStrip from "./asset/oakd_IconFilmStrip.svg";
 import IFire from "./asset/oakd_IconFire.svg";
@@ -158,6 +163,7 @@ import IHome from "./asset/oakd_IconHome.svg";
 import IIO from "./asset/oakd_IconIO.svg";
 import IInbox from "./asset/oakd_IconInbox.svg";
 import IInfinity from "./asset/oakd_IconInfinity.svg";
+import IItalic from "./asset/oakd_IconItalic.svg";
 import IJellyfish from "./asset/oakd_IconJellyfish.svg";
 import IK from "./asset/oakd_IconK.svg";
 import IKeyframe from "./asset/oakd_IconKeyframe.svg";
@@ -169,12 +175,16 @@ import ILayers from "./asset/oakd_IconLayers.svg";
 import ILayout from "./asset/oakd_IconLayout.svg";
 import ILeaf from "./asset/oakd_IconLeaf.svg";
 import ILightning from "./asset/oakd_IconLightning.svg";
+import ILineLinear from "./asset/oakd_IconLineLinear.svg";
+import ILineSmooth from "./asset/oakd_IconLineSmooth.svg";
+import ILineStep from "./asset/oakd_IconLineStep.svg";
 import IList from "./asset/oakd_IconList.svg";
 import ILock from "./asset/oakd_IconLock.svg";
 import IM from "./asset/oakd_IconM.svg";
 import IMagnify from "./asset/oakd_IconMagnify.svg";
 import IMap from "./asset/oakd_IconMap.svg";
 import IMarker from "./asset/oakd_IconMarker.svg";
+import IMars from "./asset/oakd_IconMars.svg";
 import IMartiniGlass from "./asset/oakd_IconMartiniGlass.svg";
 import IMask from "./asset/oakd_IconMask.svg";
 import IMeteor from "./asset/oakd_IconMeteor.svg";
@@ -205,6 +215,7 @@ import IPaintPalette from "./asset/oakd_IconPaintPalette.svg";
 import IPaintbrush from "./asset/oakd_IconPaintbrush.svg";
 import IPants from "./asset/oakd_IconPants.svg";
 import IParenthesis from "./asset/oakd_IconParenthesis.svg";
+import IParticles from "./asset/oakd_IconParticles.svg";
 import IPause from "./asset/oakd_IconPause.svg";
 import IPen from "./asset/oakd_IconPen.svg";
 import IPenPaper from "./asset/oakd_IconPenPaper.svg";
@@ -229,6 +240,7 @@ import IRefresh from "./asset/oakd_IconRefresh.svg";
 import IReply from "./asset/oakd_IconReply.svg";
 import IReplyAll from "./asset/oakd_IconReplyAll.svg";
 import IResize from "./asset/oakd_IconResize.svg";
+import IRocket from "./asset/oakd_IconRocket.svg";
 import IRotate from "./asset/oakd_IconRotate.svg";
 import IS from "./asset/oakd_IconS.svg";
 import ISave from "./asset/oakd_IconSave.svg";
@@ -238,6 +250,7 @@ import IScissors from "./asset/oakd_IconScissors.svg";
 import IScroll from "./asset/oakd_IconScroll.svg";
 import IShapes from "./asset/oakd_IconShapes.svg";
 import IShare from "./asset/oakd_IconShare.svg";
+import ISheer from "./asset/oakd_IconSheer.svg";
 import IShield from "./asset/oakd_IconShield.svg";
 import IShirt from "./asset/oakd_IconShirt.svg";
 import IShoes from "./asset/oakd_IconShoes.svg";
@@ -300,6 +313,7 @@ import IVehicleRescue from "./asset/oakd_IconVehicleRescue.svg";
 import IVehicleSUV from "./asset/oakd_IconVehicleSUV.svg";
 import IVehicleTruck from "./asset/oakd_IconVehicleTruck.svg";
 import IVehicleVan from "./asset/oakd_IconVehicleVan.svg";
+import IVenus from "./asset/oakd_IconVenus.svg";
 import IVibrate from "./asset/oakd_IconVibrate.svg";
 import IVideoCamera from "./asset/oakd_IconVideoCamera.svg";
 import IW from "./asset/oakd_IconW.svg";
@@ -324,6 +338,7 @@ export const _IconMap: Record<string, string> = {
   "AlignCenter": IAlignCenter,
   "AlignStart": IAlignStart,
   "Angle": IAngle,
+  "Animate": IAnimate,
   "Approximate": IApproximate,
   "Apps": IApps,
   "Archway": IArchway,
@@ -343,10 +358,12 @@ export const _IconMap: Record<string, string> = {
   "Bell": IBell,
   "Block": IBlock,
   "Bluetooth": IBluetooth,
+  "Boat": IBoat,
   "Bold": IBold,
   "Bone": IBone,
   "Book": IBook,
   "Bookmark": IBookmark,
+  "Boolean": IBoolean,
   "Bow": IBow,
   "Bowl": IBowl,
   "BracketCurly": IBracketCurly,
@@ -425,6 +442,8 @@ export const _IconMap: Record<string, string> = {
   "FaceID": IFaceID,
   "Factory": IFactory,
   "Fan": IFan,
+  "FastForward": IFastForward,
+  "FieldOfView": IFieldOfView,
   "File": IFile,
   "FilmStrip": IFilmStrip,
   "Fire": IFire,
@@ -469,6 +488,7 @@ export const _IconMap: Record<string, string> = {
   "IO": IIO,
   "Inbox": IInbox,
   "Infinity": IInfinity,
+  "Italic": IItalic,
   "Jellyfish": IJellyfish,
   "K": IK,
   "Keyframe": IKeyframe,
@@ -480,12 +500,16 @@ export const _IconMap: Record<string, string> = {
   "Layout": ILayout,
   "Leaf": ILeaf,
   "Lightning": ILightning,
+  "LineLinear": ILineLinear,
+  "LineSmooth": ILineSmooth,
+  "LineStep": ILineStep,
   "List": IList,
   "Lock": ILock,
   "M": IM,
   "Magnify": IMagnify,
   "Map": IMap,
   "Marker": IMarker,
+  "Mars": IMars,
   "MartiniGlass": IMartiniGlass,
   "Mask": IMask,
   "Meteor": IMeteor,
@@ -516,6 +540,7 @@ export const _IconMap: Record<string, string> = {
   "Paintbrush": IPaintbrush,
   "Pants": IPants,
   "Parenthesis": IParenthesis,
+  "Particles": IParticles,
   "Pause": IPause,
   "Pen": IPen,
   "PenPaper": IPenPaper,
@@ -540,6 +565,7 @@ export const _IconMap: Record<string, string> = {
   "Reply": IReply,
   "ReplyAll": IReplyAll,
   "Resize": IResize,
+  "Rocket": IRocket,
   "Rotate": IRotate,
   "S": IS,
   "Save": ISave,
@@ -549,6 +575,7 @@ export const _IconMap: Record<string, string> = {
   "Scroll": IScroll,
   "Shapes": IShapes,
   "Share": IShare,
+  "Sheer": ISheer,
   "Shield": IShield,
   "Shirt": IShirt,
   "Shoes": IShoes,
@@ -611,6 +638,7 @@ export const _IconMap: Record<string, string> = {
   "VehicleSUV": IVehicleSUV,
   "VehicleTruck": IVehicleTruck,
   "VehicleVan": IVehicleVan,
+  "Venus": IVenus,
   "Vibrate": IVibrate,
   "VideoCamera": IVideoCamera,
   "W": IW,
@@ -625,9 +653,9 @@ export const _IconMap: Record<string, string> = {
   "Z": IZ
 };
 
-export type CoreIconNameType = "A" | "AirPlay" | "Album" | "Alert" | "AlertInfo" | "AlertQuestion" | "AlignBetween" | "AlignCenter" | "AlignStart" | "Angle" | "Approximate" | "Apps" | "Archway" | "Armature" | "Arrow" | "ArrowAngle" | "ArrowBounce" | "ArrowCrossing" | "ArrowLift" | "ArrowSplit" | "Axes" | "B" | "Backpack" | "Ballon" | "Bar" | "Basket" | "Bell" | "Block" | "Bluetooth" | "Bold" | "Bone" | "Book" | "Bookmark" | "Bow" | "Bowl" | "BracketCurly" | "BracketSquare" | "Brain" | "Branch" | "Briefcase" | "Broom" | "Bug" | "BuildingCivil" | "Bulb" | "C" | "CPU" | "Cake" | "Calendar" | "Camera" | "Cash" | "Castle" | "Check" | "Cheese" | "ChefHat" | "Chest" | "Church" | "Circle" | "Clipboard" | "Clock" | "Cloud" | "CloudRain" | "CloudSync" | "Clover" | "Code" | "Cog" | "Coin" | "Columns" | "Comment" | "CommentFrame" | "Computer" | "Cone" | "Copy" | "Copyright" | "CreditCard" | "Crosshair" | "Crown" | "Cube" | "Cup" | "Cursor" | "CursorHand" | "Cylinder" | "Database" | "Delete" | "Diamond" | "Divide" | "Dock" | "Dots" | "Download" | "Dress" | "Drip" | "Dropper" | "EditorsChoice" | "Eject" | "EmoteAngry" | "EmoteCat" | "EmoteFrown" | "EmoteGrin" | "EmoteLaugh" | "EmoteMeh" | "EmoteP" | "EmoteS" | "EmoteShock" | "EmoteSmile" | "EmoteWink" | "Envelope" | "Equal" | "Eraser" | "Eye" | "FaceID" | "Factory" | "Fan" | "File" | "FilmStrip" | "Fire" | "FishingRod" | "FitScreen" | "Flag" | "FlagAlt" | "Flood" | "Flower" | "Folder" | "FolderAlt" | "Fort" | "Forward" | "Fridge" | "Fruit" | "FruitSlice" | "Fullscreen" | "FullscreenExit" | "Function" | "Funnel" | "G" | "GPU" | "Gamepad" | "GasPump" | "GenieLamp" | "Ghost" | "Gift" | "Glasses" | "Graph" | "GraphBar" | "H" | "Hammer" | "HandGrab" | "HandGrabbed" | "HandPeace" | "Hanger" | "Hashtag" | "Hat" | "Headphones" | "Heart" | "Home" | "IO" | "Inbox" | "Infinity" | "Jellyfish" | "K" | "Keyframe" | "Lambda" | "Lamp" | "Landscape" | "Laptop" | "Layers" | "Layout" | "Leaf" | "Lightning" | "List" | "Lock" | "M" | "Magnify" | "Map" | "Marker" | "MartiniGlass" | "Mask" | "Meteor" | "Microphone" | "Minimize" | "Minus" | "Mobile" | "Moon" | "Mosque" | "Mountain" | "Mouse" | "Move" | "Mug" | "MusicNote" | "MusicNoteAlt" | "Node" | "NodeLines" | "NotEqual" | "Note" | "Nurbs" | "Octagon" | "Office" | "OpenExternal" | "Orbit" | "Oven" | "PaintBucket" | "PaintPalette" | "Paintbrush" | "Pants" | "Parenthesis" | "Pause" | "Pen" | "PenPaper" | "Pencil" | "Perfume" | "Picture" | "PieChart" | "Pillar" | "Pin" | "Pistol" | "Pizza" | "Plane" | "Plant" | "Play" | "Plugin" | "Plus" | "PointerText" | "Printer" | "R" | "Redo" | "Refresh" | "Reply" | "ReplyAll" | "Resize" | "Rotate" | "S" | "Save" | "Scale" | "Scene" | "Scissors" | "Scroll" | "Shapes" | "Share" | "Shield" | "Shirt" | "Shoes" | "Shovel" | "Shuffle" | "Sidebar" | "SidebarAlt" | "Signature" | "Sliders" | "Sofa" | "Sound" | "Sphere" | "Spinner" | "Spiral" | "Square" | "Stamp" | "Star" | "SteeringWheel" | "Step" | "StoneOven" | "Store" | "Stylus" | "Sun" | "Surface" | "Sword" | "Synagogue" | "Table" | "Tablet" | "Tag" | "Television" | "TelevisionAlt" | "TempleBuddhist" | "TempleHindu" | "Tent" | "Text" | "Thermometer" | "Think" | "ThumbsUp" | "Thumbtack" | "Ticket" | "Trash" | "Tree" | "TreePine" | "Tri" | "Triangle" | "Trophy" | "UV" | "Umbrella" | "Underline" | "Unlock" | "User" | "Utensils" | "V" | "Vector" | "VehicleBus" | "VehicleCoup" | "VehicleCycle" | "VehicleLorry" | "VehicleRescue" | "VehicleSUV" | "VehicleTruck" | "VehicleVan" | "Vibrate" | "VideoCamera" | "W" | "Wand" | "WashingMachine" | "Whiteboard" | "Wifi" | "WizardHat" | "Wrench" | "X" | "Y" | "Z";
+export type CoreIconNameType = "A" | "AirPlay" | "Album" | "Alert" | "AlertInfo" | "AlertQuestion" | "AlignBetween" | "AlignCenter" | "AlignStart" | "Angle" | "Animate" | "Approximate" | "Apps" | "Archway" | "Armature" | "Arrow" | "ArrowAngle" | "ArrowBounce" | "ArrowCrossing" | "ArrowLift" | "ArrowSplit" | "Axes" | "B" | "Backpack" | "Ballon" | "Bar" | "Basket" | "Bell" | "Block" | "Bluetooth" | "Boat" | "Bold" | "Bone" | "Book" | "Bookmark" | "Boolean" | "Bow" | "Bowl" | "BracketCurly" | "BracketSquare" | "Brain" | "Branch" | "Briefcase" | "Broom" | "Bug" | "BuildingCivil" | "Bulb" | "C" | "CPU" | "Cake" | "Calendar" | "Camera" | "Cash" | "Castle" | "Check" | "Cheese" | "ChefHat" | "Chest" | "Church" | "Circle" | "Clipboard" | "Clock" | "Cloud" | "CloudRain" | "CloudSync" | "Clover" | "Code" | "Cog" | "Coin" | "Columns" | "Comment" | "CommentFrame" | "Computer" | "Cone" | "Copy" | "Copyright" | "CreditCard" | "Crosshair" | "Crown" | "Cube" | "Cup" | "Cursor" | "CursorHand" | "Cylinder" | "Database" | "Delete" | "Diamond" | "Divide" | "Dock" | "Dots" | "Download" | "Dress" | "Drip" | "Dropper" | "EditorsChoice" | "Eject" | "EmoteAngry" | "EmoteCat" | "EmoteFrown" | "EmoteGrin" | "EmoteLaugh" | "EmoteMeh" | "EmoteP" | "EmoteS" | "EmoteShock" | "EmoteSmile" | "EmoteWink" | "Envelope" | "Equal" | "Eraser" | "Eye" | "FaceID" | "Factory" | "Fan" | "FastForward" | "FieldOfView" | "File" | "FilmStrip" | "Fire" | "FishingRod" | "FitScreen" | "Flag" | "FlagAlt" | "Flood" | "Flower" | "Folder" | "FolderAlt" | "Fort" | "Forward" | "Fridge" | "Fruit" | "FruitSlice" | "Fullscreen" | "FullscreenExit" | "Function" | "Funnel" | "G" | "GPU" | "Gamepad" | "GasPump" | "GenieLamp" | "Ghost" | "Gift" | "Glasses" | "Graph" | "GraphBar" | "H" | "Hammer" | "HandGrab" | "HandGrabbed" | "HandPeace" | "Hanger" | "Hashtag" | "Hat" | "Headphones" | "Heart" | "Home" | "IO" | "Inbox" | "Infinity" | "Italic" | "Jellyfish" | "K" | "Keyframe" | "Lambda" | "Lamp" | "Landscape" | "Laptop" | "Layers" | "Layout" | "Leaf" | "Lightning" | "LineLinear" | "LineSmooth" | "LineStep" | "List" | "Lock" | "M" | "Magnify" | "Map" | "Marker" | "Mars" | "MartiniGlass" | "Mask" | "Meteor" | "Microphone" | "Minimize" | "Minus" | "Mobile" | "Moon" | "Mosque" | "Mountain" | "Mouse" | "Move" | "Mug" | "MusicNote" | "MusicNoteAlt" | "Node" | "NodeLines" | "NotEqual" | "Note" | "Nurbs" | "Octagon" | "Office" | "OpenExternal" | "Orbit" | "Oven" | "PaintBucket" | "PaintPalette" | "Paintbrush" | "Pants" | "Parenthesis" | "Particles" | "Pause" | "Pen" | "PenPaper" | "Pencil" | "Perfume" | "Picture" | "PieChart" | "Pillar" | "Pin" | "Pistol" | "Pizza" | "Plane" | "Plant" | "Play" | "Plugin" | "Plus" | "PointerText" | "Printer" | "R" | "Redo" | "Refresh" | "Reply" | "ReplyAll" | "Resize" | "Rocket" | "Rotate" | "S" | "Save" | "Scale" | "Scene" | "Scissors" | "Scroll" | "Shapes" | "Share" | "Sheer" | "Shield" | "Shirt" | "Shoes" | "Shovel" | "Shuffle" | "Sidebar" | "SidebarAlt" | "Signature" | "Sliders" | "Sofa" | "Sound" | "Sphere" | "Spinner" | "Spiral" | "Square" | "Stamp" | "Star" | "SteeringWheel" | "Step" | "StoneOven" | "Store" | "Stylus" | "Sun" | "Surface" | "Sword" | "Synagogue" | "Table" | "Tablet" | "Tag" | "Television" | "TelevisionAlt" | "TempleBuddhist" | "TempleHindu" | "Tent" | "Text" | "Thermometer" | "Think" | "ThumbsUp" | "Thumbtack" | "Ticket" | "Trash" | "Tree" | "TreePine" | "Tri" | "Triangle" | "Trophy" | "UV" | "Umbrella" | "Underline" | "Unlock" | "User" | "Utensils" | "V" | "Vector" | "VehicleBus" | "VehicleCoup" | "VehicleCycle" | "VehicleLorry" | "VehicleRescue" | "VehicleSUV" | "VehicleTruck" | "VehicleVan" | "Venus" | "Vibrate" | "VideoCamera" | "W" | "Wand" | "WashingMachine" | "Whiteboard" | "Wifi" | "WizardHat" | "Wrench" | "X" | "Y" | "Z";
 
-export const IconTypes: CoreIconNameType[] = ["A","AirPlay","Album","Alert","AlertInfo","AlertQuestion","AlignBetween","AlignCenter","AlignStart","Angle","Approximate","Apps","Archway","Armature","Arrow","ArrowAngle","ArrowBounce","ArrowCrossing","ArrowLift","ArrowSplit","Axes","B","Backpack","Ballon","Bar","Basket","Bell","Block","Bluetooth","Bold","Bone","Book","Bookmark","Bow","Bowl","BracketCurly","BracketSquare","Brain","Branch","Briefcase","Broom","Bug","BuildingCivil","Bulb","C","CPU","Cake","Calendar","Camera","Cash","Castle","Check","Cheese","ChefHat","Chest","Church","Circle","Clipboard","Clock","Cloud","CloudRain","CloudSync","Clover","Code","Cog","Coin","Columns","Comment","CommentFrame","Computer","Cone","Copy","Copyright","CreditCard","Crosshair","Crown","Cube","Cup","Cursor","CursorHand","Cylinder","Database","Delete","Diamond","Divide","Dock","Dots","Download","Dress","Drip","Dropper","EditorsChoice","Eject","EmoteAngry","EmoteCat","EmoteFrown","EmoteGrin","EmoteLaugh","EmoteMeh","EmoteP","EmoteS","EmoteShock","EmoteSmile","EmoteWink","Envelope","Equal","Eraser","Eye","FaceID","Factory","Fan","File","FilmStrip","Fire","FishingRod","FitScreen","Flag","FlagAlt","Flood","Flower","Folder","FolderAlt","Fort","Forward","Fridge","Fruit","FruitSlice","Fullscreen","FullscreenExit","Function","Funnel","G","GPU","Gamepad","GasPump","GenieLamp","Ghost","Gift","Glasses","Graph","GraphBar","H","Hammer","HandGrab","HandGrabbed","HandPeace","Hanger","Hashtag","Hat","Headphones","Heart","Home","IO","Inbox","Infinity","Jellyfish","K","Keyframe","Lambda","Lamp","Landscape","Laptop","Layers","Layout","Leaf","Lightning","List","Lock","M","Magnify","Map","Marker","MartiniGlass","Mask","Meteor","Microphone","Minimize","Minus","Mobile","Moon","Mosque","Mountain","Mouse","Move","Mug","MusicNote","MusicNoteAlt","Node","NodeLines","NotEqual","Note","Nurbs","Octagon","Office","OpenExternal","Orbit","Oven","PaintBucket","PaintPalette","Paintbrush","Pants","Parenthesis","Pause","Pen","PenPaper","Pencil","Perfume","Picture","PieChart","Pillar","Pin","Pistol","Pizza","Plane","Plant","Play","Plugin","Plus","PointerText","Printer","R","Redo","Refresh","Reply","ReplyAll","Resize","Rotate","S","Save","Scale","Scene","Scissors","Scroll","Shapes","Share","Shield","Shirt","Shoes","Shovel","Shuffle","Sidebar","SidebarAlt","Signature","Sliders","Sofa","Sound","Sphere","Spinner","Spiral","Square","Stamp","Star","SteeringWheel","Step","StoneOven","Store","Stylus","Sun","Surface","Sword","Synagogue","Table","Tablet","Tag","Television","TelevisionAlt","TempleBuddhist","TempleHindu","Tent","Text","Thermometer","Think","ThumbsUp","Thumbtack","Ticket","Trash","Tree","TreePine","Tri","Triangle","Trophy","UV","Umbrella","Underline","Unlock","User","Utensils","V","Vector","VehicleBus","VehicleCoup","VehicleCycle","VehicleLorry","VehicleRescue","VehicleSUV","VehicleTruck","VehicleVan","Vibrate","VideoCamera","W","Wand","WashingMachine","Whiteboard","Wifi","WizardHat","Wrench","X","Y","Z"];
+export const IconTypes: CoreIconNameType[] = ["A","AirPlay","Album","Alert","AlertInfo","AlertQuestion","AlignBetween","AlignCenter","AlignStart","Angle","Animate","Approximate","Apps","Archway","Armature","Arrow","ArrowAngle","ArrowBounce","ArrowCrossing","ArrowLift","ArrowSplit","Axes","B","Backpack","Ballon","Bar","Basket","Bell","Block","Bluetooth","Boat","Bold","Bone","Book","Bookmark","Boolean","Bow","Bowl","BracketCurly","BracketSquare","Brain","Branch","Briefcase","Broom","Bug","BuildingCivil","Bulb","C","CPU","Cake","Calendar","Camera","Cash","Castle","Check","Cheese","ChefHat","Chest","Church","Circle","Clipboard","Clock","Cloud","CloudRain","CloudSync","Clover","Code","Cog","Coin","Columns","Comment","CommentFrame","Computer","Cone","Copy","Copyright","CreditCard","Crosshair","Crown","Cube","Cup","Cursor","CursorHand","Cylinder","Database","Delete","Diamond","Divide","Dock","Dots","Download","Dress","Drip","Dropper","EditorsChoice","Eject","EmoteAngry","EmoteCat","EmoteFrown","EmoteGrin","EmoteLaugh","EmoteMeh","EmoteP","EmoteS","EmoteShock","EmoteSmile","EmoteWink","Envelope","Equal","Eraser","Eye","FaceID","Factory","Fan","FastForward","FieldOfView","File","FilmStrip","Fire","FishingRod","FitScreen","Flag","FlagAlt","Flood","Flower","Folder","FolderAlt","Fort","Forward","Fridge","Fruit","FruitSlice","Fullscreen","FullscreenExit","Function","Funnel","G","GPU","Gamepad","GasPump","GenieLamp","Ghost","Gift","Glasses","Graph","GraphBar","H","Hammer","HandGrab","HandGrabbed","HandPeace","Hanger","Hashtag","Hat","Headphones","Heart","Home","IO","Inbox","Infinity","Italic","Jellyfish","K","Keyframe","Lambda","Lamp","Landscape","Laptop","Layers","Layout","Leaf","Lightning","LineLinear","LineSmooth","LineStep","List","Lock","M","Magnify","Map","Marker","Mars","MartiniGlass","Mask","Meteor","Microphone","Minimize","Minus","Mobile","Moon","Mosque","Mountain","Mouse","Move","Mug","MusicNote","MusicNoteAlt","Node","NodeLines","NotEqual","Note","Nurbs","Octagon","Office","OpenExternal","Orbit","Oven","PaintBucket","PaintPalette","Paintbrush","Pants","Parenthesis","Particles","Pause","Pen","PenPaper","Pencil","Perfume","Picture","PieChart","Pillar","Pin","Pistol","Pizza","Plane","Plant","Play","Plugin","Plus","PointerText","Printer","R","Redo","Refresh","Reply","ReplyAll","Resize","Rocket","Rotate","S","Save","Scale","Scene","Scissors","Scroll","Shapes","Share","Sheer","Shield","Shirt","Shoes","Shovel","Shuffle","Sidebar","SidebarAlt","Signature","Sliders","Sofa","Sound","Sphere","Spinner","Spiral","Square","Stamp","Star","SteeringWheel","Step","StoneOven","Store","Stylus","Sun","Surface","Sword","Synagogue","Table","Tablet","Tag","Television","TelevisionAlt","TempleBuddhist","TempleHindu","Tent","Text","Thermometer","Think","ThumbsUp","Thumbtack","Ticket","Trash","Tree","TreePine","Tri","Triangle","Trophy","UV","Umbrella","Underline","Unlock","User","Utensils","V","Vector","VehicleBus","VehicleCoup","VehicleCycle","VehicleLorry","VehicleRescue","VehicleSUV","VehicleTruck","VehicleVan","Venus","Vibrate","VideoCamera","W","Wand","WashingMachine","Whiteboard","Wifi","WizardHat","Wrench","X","Y","Z"];
 
 export const IconA = (props: Omit<IconProps, "name" | "src">) => <Icon name="A" src={IA} {...props} />;
 export const IconAirPlay = (props: Omit<IconProps, "name" | "src">) => <Icon name="AirPlay" src={IAirPlay} {...props} />;
@@ -639,6 +667,7 @@ export const IconAlignBetween = (props: Omit<IconProps, "name" | "src">) => <Ico
 export const IconAlignCenter = (props: Omit<IconProps, "name" | "src">) => <Icon name="AlignCenter" src={IAlignCenter} {...props} />;
 export const IconAlignStart = (props: Omit<IconProps, "name" | "src">) => <Icon name="AlignStart" src={IAlignStart} {...props} />;
 export const IconAngle = (props: Omit<IconProps, "name" | "src">) => <Icon name="Angle" src={IAngle} {...props} />;
+export const IconAnimate = (props: Omit<IconProps, "name" | "src">) => <Icon name="Animate" src={IAnimate} {...props} />;
 export const IconApproximate = (props: Omit<IconProps, "name" | "src">) => <Icon name="Approximate" src={IApproximate} {...props} />;
 export const IconApps = (props: Omit<IconProps, "name" | "src">) => <Icon name="Apps" src={IApps} {...props} />;
 export const IconArchway = (props: Omit<IconProps, "name" | "src">) => <Icon name="Archway" src={IArchway} {...props} />;
@@ -658,10 +687,12 @@ export const IconBasket = (props: Omit<IconProps, "name" | "src">) => <Icon name
 export const IconBell = (props: Omit<IconProps, "name" | "src">) => <Icon name="Bell" src={IBell} {...props} />;
 export const IconBlock = (props: Omit<IconProps, "name" | "src">) => <Icon name="Block" src={IBlock} {...props} />;
 export const IconBluetooth = (props: Omit<IconProps, "name" | "src">) => <Icon name="Bluetooth" src={IBluetooth} {...props} />;
+export const IconBoat = (props: Omit<IconProps, "name" | "src">) => <Icon name="Boat" src={IBoat} {...props} />;
 export const IconBold = (props: Omit<IconProps, "name" | "src">) => <Icon name="Bold" src={IBold} {...props} />;
 export const IconBone = (props: Omit<IconProps, "name" | "src">) => <Icon name="Bone" src={IBone} {...props} />;
 export const IconBook = (props: Omit<IconProps, "name" | "src">) => <Icon name="Book" src={IBook} {...props} />;
 export const IconBookmark = (props: Omit<IconProps, "name" | "src">) => <Icon name="Bookmark" src={IBookmark} {...props} />;
+export const IconBoolean = (props: Omit<IconProps, "name" | "src">) => <Icon name="Boolean" src={IBoolean} {...props} />;
 export const IconBow = (props: Omit<IconProps, "name" | "src">) => <Icon name="Bow" src={IBow} {...props} />;
 export const IconBowl = (props: Omit<IconProps, "name" | "src">) => <Icon name="Bowl" src={IBowl} {...props} />;
 export const IconBracketCurly = (props: Omit<IconProps, "name" | "src">) => <Icon name="BracketCurly" src={IBracketCurly} {...props} />;
@@ -740,6 +771,8 @@ export const IconEye = (props: Omit<IconProps, "name" | "src">) => <Icon name="E
 export const IconFaceID = (props: Omit<IconProps, "name" | "src">) => <Icon name="FaceID" src={IFaceID} {...props} />;
 export const IconFactory = (props: Omit<IconProps, "name" | "src">) => <Icon name="Factory" src={IFactory} {...props} />;
 export const IconFan = (props: Omit<IconProps, "name" | "src">) => <Icon name="Fan" src={IFan} {...props} />;
+export const IconFastForward = (props: Omit<IconProps, "name" | "src">) => <Icon name="FastForward" src={IFastForward} {...props} />;
+export const IconFieldOfView = (props: Omit<IconProps, "name" | "src">) => <Icon name="FieldOfView" src={IFieldOfView} {...props} />;
 export const IconFile = (props: Omit<IconProps, "name" | "src">) => <Icon name="File" src={IFile} {...props} />;
 export const IconFilmStrip = (props: Omit<IconProps, "name" | "src">) => <Icon name="FilmStrip" src={IFilmStrip} {...props} />;
 export const IconFire = (props: Omit<IconProps, "name" | "src">) => <Icon name="Fire" src={IFire} {...props} />;
@@ -784,6 +817,7 @@ export const IconHome = (props: Omit<IconProps, "name" | "src">) => <Icon name="
 export const IconIO = (props: Omit<IconProps, "name" | "src">) => <Icon name="IO" src={IIO} {...props} />;
 export const IconInbox = (props: Omit<IconProps, "name" | "src">) => <Icon name="Inbox" src={IInbox} {...props} />;
 export const IconInfinity = (props: Omit<IconProps, "name" | "src">) => <Icon name="Infinity" src={IInfinity} {...props} />;
+export const IconItalic = (props: Omit<IconProps, "name" | "src">) => <Icon name="Italic" src={IItalic} {...props} />;
 export const IconJellyfish = (props: Omit<IconProps, "name" | "src">) => <Icon name="Jellyfish" src={IJellyfish} {...props} />;
 export const IconK = (props: Omit<IconProps, "name" | "src">) => <Icon name="K" src={IK} {...props} />;
 export const IconKeyframe = (props: Omit<IconProps, "name" | "src">) => <Icon name="Keyframe" src={IKeyframe} {...props} />;
@@ -795,12 +829,16 @@ export const IconLayers = (props: Omit<IconProps, "name" | "src">) => <Icon name
 export const IconLayout = (props: Omit<IconProps, "name" | "src">) => <Icon name="Layout" src={ILayout} {...props} />;
 export const IconLeaf = (props: Omit<IconProps, "name" | "src">) => <Icon name="Leaf" src={ILeaf} {...props} />;
 export const IconLightning = (props: Omit<IconProps, "name" | "src">) => <Icon name="Lightning" src={ILightning} {...props} />;
+export const IconLineLinear = (props: Omit<IconProps, "name" | "src">) => <Icon name="LineLinear" src={ILineLinear} {...props} />;
+export const IconLineSmooth = (props: Omit<IconProps, "name" | "src">) => <Icon name="LineSmooth" src={ILineSmooth} {...props} />;
+export const IconLineStep = (props: Omit<IconProps, "name" | "src">) => <Icon name="LineStep" src={ILineStep} {...props} />;
 export const IconList = (props: Omit<IconProps, "name" | "src">) => <Icon name="List" src={IList} {...props} />;
 export const IconLock = (props: Omit<IconProps, "name" | "src">) => <Icon name="Lock" src={ILock} {...props} />;
 export const IconM = (props: Omit<IconProps, "name" | "src">) => <Icon name="M" src={IM} {...props} />;
 export const IconMagnify = (props: Omit<IconProps, "name" | "src">) => <Icon name="Magnify" src={IMagnify} {...props} />;
 export const IconMap = (props: Omit<IconProps, "name" | "src">) => <Icon name="Map" src={IMap} {...props} />;
 export const IconMarker = (props: Omit<IconProps, "name" | "src">) => <Icon name="Marker" src={IMarker} {...props} />;
+export const IconMars = (props: Omit<IconProps, "name" | "src">) => <Icon name="Mars" src={IMars} {...props} />;
 export const IconMartiniGlass = (props: Omit<IconProps, "name" | "src">) => <Icon name="MartiniGlass" src={IMartiniGlass} {...props} />;
 export const IconMask = (props: Omit<IconProps, "name" | "src">) => <Icon name="Mask" src={IMask} {...props} />;
 export const IconMeteor = (props: Omit<IconProps, "name" | "src">) => <Icon name="Meteor" src={IMeteor} {...props} />;
@@ -831,6 +869,7 @@ export const IconPaintPalette = (props: Omit<IconProps, "name" | "src">) => <Ico
 export const IconPaintbrush = (props: Omit<IconProps, "name" | "src">) => <Icon name="Paintbrush" src={IPaintbrush} {...props} />;
 export const IconPants = (props: Omit<IconProps, "name" | "src">) => <Icon name="Pants" src={IPants} {...props} />;
 export const IconParenthesis = (props: Omit<IconProps, "name" | "src">) => <Icon name="Parenthesis" src={IParenthesis} {...props} />;
+export const IconParticles = (props: Omit<IconProps, "name" | "src">) => <Icon name="Particles" src={IParticles} {...props} />;
 export const IconPause = (props: Omit<IconProps, "name" | "src">) => <Icon name="Pause" src={IPause} {...props} />;
 export const IconPen = (props: Omit<IconProps, "name" | "src">) => <Icon name="Pen" src={IPen} {...props} />;
 export const IconPenPaper = (props: Omit<IconProps, "name" | "src">) => <Icon name="PenPaper" src={IPenPaper} {...props} />;
@@ -855,6 +894,7 @@ export const IconRefresh = (props: Omit<IconProps, "name" | "src">) => <Icon nam
 export const IconReply = (props: Omit<IconProps, "name" | "src">) => <Icon name="Reply" src={IReply} {...props} />;
 export const IconReplyAll = (props: Omit<IconProps, "name" | "src">) => <Icon name="ReplyAll" src={IReplyAll} {...props} />;
 export const IconResize = (props: Omit<IconProps, "name" | "src">) => <Icon name="Resize" src={IResize} {...props} />;
+export const IconRocket = (props: Omit<IconProps, "name" | "src">) => <Icon name="Rocket" src={IRocket} {...props} />;
 export const IconRotate = (props: Omit<IconProps, "name" | "src">) => <Icon name="Rotate" src={IRotate} {...props} />;
 export const IconS = (props: Omit<IconProps, "name" | "src">) => <Icon name="S" src={IS} {...props} />;
 export const IconSave = (props: Omit<IconProps, "name" | "src">) => <Icon name="Save" src={ISave} {...props} />;
@@ -864,6 +904,7 @@ export const IconScissors = (props: Omit<IconProps, "name" | "src">) => <Icon na
 export const IconScroll = (props: Omit<IconProps, "name" | "src">) => <Icon name="Scroll" src={IScroll} {...props} />;
 export const IconShapes = (props: Omit<IconProps, "name" | "src">) => <Icon name="Shapes" src={IShapes} {...props} />;
 export const IconShare = (props: Omit<IconProps, "name" | "src">) => <Icon name="Share" src={IShare} {...props} />;
+export const IconSheer = (props: Omit<IconProps, "name" | "src">) => <Icon name="Sheer" src={ISheer} {...props} />;
 export const IconShield = (props: Omit<IconProps, "name" | "src">) => <Icon name="Shield" src={IShield} {...props} />;
 export const IconShirt = (props: Omit<IconProps, "name" | "src">) => <Icon name="Shirt" src={IShirt} {...props} />;
 export const IconShoes = (props: Omit<IconProps, "name" | "src">) => <Icon name="Shoes" src={IShoes} {...props} />;
@@ -926,6 +967,7 @@ export const IconVehicleRescue = (props: Omit<IconProps, "name" | "src">) => <Ic
 export const IconVehicleSUV = (props: Omit<IconProps, "name" | "src">) => <Icon name="VehicleSUV" src={IVehicleSUV} {...props} />;
 export const IconVehicleTruck = (props: Omit<IconProps, "name" | "src">) => <Icon name="VehicleTruck" src={IVehicleTruck} {...props} />;
 export const IconVehicleVan = (props: Omit<IconProps, "name" | "src">) => <Icon name="VehicleVan" src={IVehicleVan} {...props} />;
+export const IconVenus = (props: Omit<IconProps, "name" | "src">) => <Icon name="Venus" src={IVenus} {...props} />;
 export const IconVibrate = (props: Omit<IconProps, "name" | "src">) => <Icon name="Vibrate" src={IVibrate} {...props} />;
 export const IconVideoCamera = (props: Omit<IconProps, "name" | "src">) => <Icon name="VideoCamera" src={IVideoCamera} {...props} />;
 export const IconW = (props: Omit<IconProps, "name" | "src">) => <Icon name="W" src={IW} {...props} />;
