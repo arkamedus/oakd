@@ -226,6 +226,8 @@ const Timeline = forwardRef<HTMLDivElement, TimelineProps>(function Timeline(
 		onKeyframeChange,
 		onKeyframePreview,
 		onAddKeyframe,
+		showAddButton = false,
+		showMenuButton = false,
 		renderBlock,
 		renderKeyframeEditor,
 		renderTrackMenu,
@@ -399,7 +401,10 @@ const Timeline = forwardRef<HTMLDivElement, TimelineProps>(function Timeline(
 		const { id } = group;
 		if (
 			selection &&
-			rows.some(({ parent, row }) => parent?.id === id && row === selection.row)
+			rows.some(
+				({ ancestors, row }) =>
+					row === selection.row && ancestors.includes(group),
+			)
 		)
 			select(null);
 		const next = new Set(collapsed);
@@ -432,6 +437,11 @@ const Timeline = forwardRef<HTMLDivElement, TimelineProps>(function Timeline(
 					>
 						<Content
 							className="oakd-timeline__grid"
+							data-nested={
+								rows.some(
+									({ row, ancestors }) => ancestors.length && "tracks" in row,
+								) || undefined
+							}
 							data-zoomed={magnification > 1 || undefined}
 							style={
 								{
@@ -501,16 +511,19 @@ const Timeline = forwardRef<HTMLDivElement, TimelineProps>(function Timeline(
 									</Content>
 								</Content>
 							</Content>
-							{rows.map(({ row, parent, markers }) => {
-								if (parent && collapsed.has(parent.id)) return null;
-								const name = parent
-									? `${parent.label} · ${row.label}`
-									: row.label;
+							{rows.map(({ row, ancestors, markers }) => {
+								if (ancestors.some((group) => collapsed.has(group.id)))
+									return null;
+								const parent = ancestors[ancestors.length - 1];
+								const name = [...ancestors, row]
+									.map((item) => item.label)
+									.join(" · ");
 								const closed = collapsed.has(row.id);
 								const rowClass = [
 									"oakd-timeline__row",
 									onRowClick && "is-clickable",
-									(row.active || parent?.active) && "is-active",
+									(row.active || ancestors.some((group) => group.active)) &&
+										"is-active",
 								]
 									.filter(Boolean)
 									.join(" ");
@@ -605,6 +618,17 @@ const Timeline = forwardRef<HTMLDivElement, TimelineProps>(function Timeline(
 											align="center"
 											className="oakd-timeline__label"
 										>
+											{parent && (
+												<Content
+													aria-hidden
+													className="oakd-timeline__branch"
+													style={
+														{
+															"--oakd-timeline-depth": ancestors.length,
+														} as React.CSSProperties
+													}
+												/>
+											)}
 											{"tracks" in row && (
 												<Button
 													size="small"
@@ -618,12 +642,6 @@ const Timeline = forwardRef<HTMLDivElement, TimelineProps>(function Timeline(
 													aria-label={`${closed ? "Expand" : "Collapse"} ${name}`}
 													aria-expanded={!closed}
 													onClick={() => toggle(row)}
-												/>
-											)}
-											{parent && (
-												<Content
-													aria-hidden
-													className="oakd-timeline__branch"
 												/>
 											)}
 											{row.icon && <Icon size="small" name={row.icon} />}
@@ -643,15 +661,17 @@ const Timeline = forwardRef<HTMLDivElement, TimelineProps>(function Timeline(
 													{row.actions}
 												</Content>
 											)}
-											{"keyframes" in row && onAddKeyframe && (
-												<Button
-													icon="Plus"
-													size="small"
-													aria-label={`Add key: ${name}`}
-													onClick={() => onAddKeyframe(row, current)}
-												/>
-											)}
-											{hasMenu && (
+											{"keyframes" in row &&
+												(row.showAddButton ?? showAddButton) &&
+												onAddKeyframe && (
+													<Button
+														icon="Plus"
+														size="small"
+														aria-label={`Add key: ${name}`}
+														onClick={() => onAddKeyframe(row, current)}
+													/>
+												)}
+											{hasMenu && (row.showMenuButton ?? showMenuButton) && (
 												<Dropdown
 													className="oakd-timeline__menu"
 													fixed

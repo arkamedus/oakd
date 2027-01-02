@@ -103,6 +103,33 @@ describe("Timeline", () => {
 		).toBeInTheDocument();
 		expect(screen.getByText(/2 tracks/)).toBeInTheDocument();
 	});
+	it("summarizes nested tracks and preserves child disclosure when a parent reopens", () => {
+		const onSelectionChange = jest.fn();
+		render(
+			<Timeline
+				tracks={[{ id: "scene", label: "Scene", tracks: [camera] }]}
+				duration={5}
+				onSelectionChange={onSelectionChange}
+			/>,
+		);
+		fireEvent.click(button("Scene, key at 2.000 seconds"));
+		expect(
+			onSelectionChange.mock.calls[0][0].entries.map(
+				({ track }: { track: TimelineTrack }) => track.id,
+			),
+		).toEqual(["pan", "tilt"]);
+		fireEvent.click(button("Scene · Camera · Position, key at 2.000 seconds"));
+		fireEvent.click(button("Collapse Scene"));
+		expect(onSelectionChange).toHaveBeenLastCalledWith(null);
+		expect(screen.queryByText("Position")).toBeNull();
+		fireEvent.click(button("Expand Scene"));
+		fireEvent.click(button("Collapse Scene · Camera"));
+		fireEvent.click(button("Collapse Scene"));
+		fireEvent.click(button("Expand Scene"));
+		expect(button("Expand Scene · Camera")).toBeVisible();
+		expect(screen.queryByText("Position")).toBeNull();
+		expect(screen.getByText(/2 tracks/)).toBeInTheDocument();
+	});
 	it("fills a column or grows directly in a page with scrolling confined to the track viewport", () => {
 		const ref = React.createRef<HTMLDivElement>();
 		const props = { tracks: [camera], duration: 5, ref };
@@ -247,6 +274,8 @@ describe("Timeline", () => {
 				duration={8}
 				onRowClick={click}
 				onGroupToggle={toggle}
+				showAddButton
+				showMenuButton
 				onAddKeyframe={action}
 				contextMenuActions={[{ id: "copy", label: "Copy", onSelect: action }]}
 			/>,
@@ -384,6 +413,23 @@ describe("Timeline", () => {
 		expect(rulerTicks(8, 800)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
 		expect(rulerTicks(0.04, 175)).toEqual([0, 0.04]);
 	});
+	it("opts into each row button independently of right-click actions", () => {
+		const props = {
+			duration: 8,
+			tracks: [pan, { ...tilt, showAddButton: true, showMenuButton: false }],
+			onAddKeyframe: jest.fn(),
+			contextMenuActions: [{ id: "copy", label: "Copy", onSelect: jest.fn() }],
+		};
+		const view = render(<Timeline {...props} />);
+		expect(screen.queryByLabelText("Add key: Position")).toBeNull();
+		expect(screen.queryByLabelText("Track actions: Position")).toBeNull();
+		expect(button("Add key: Rotation")).toBeInTheDocument();
+		view.rerender(<Timeline {...props} showMenuButton />);
+		expect(button("Track actions: Position")).toBeInTheDocument();
+		expect(screen.queryByLabelText("Track actions: Rotation")).toBeNull();
+		fireEvent.contextMenu(screen.getByText("Rotation"));
+		expect(screen.getByRole("menuitem", { name: "Copy" })).toBeInTheDocument();
+	});
 	it("passes playhead and pointer time to the right track actions", () => {
 		const add = jest.fn();
 		const empty = { ...pan, keyframes: [] };
@@ -392,6 +438,8 @@ describe("Timeline", () => {
 				tracks={[empty]}
 				duration={4}
 				time={1}
+				showAddButton
+				showMenuButton
 				onAddKeyframe={add}
 				actions={<Button>Play</Button>}
 				renderTrackMenu={(track, time) => (
@@ -426,6 +474,7 @@ describe("Timeline", () => {
 			<Timeline
 				duration={8}
 				tracks={[group]}
+				showMenuButton
 				time={3}
 				contextMenuActions={[
 					{ id: "focus", label: "Focus", icon: "Eye", onSelect: shared },

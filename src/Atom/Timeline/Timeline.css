@@ -166,6 +166,14 @@
 	border-left: var(--oakd-border-width) solid var(--oakd-ghost-border);
 }
 
+.oakd-timeline__grid[data-nested] .oakd-timeline__branch {
+	width: var(--oakd-leading);
+	margin-left: min(
+		20%,
+		var(--oakd-leading) * (1.5 * var(--oakd-timeline-depth) - 1)
+	);
+}
+
 .oakd-timeline__branch::after {
 	content: "";
 	width: 100%;
@@ -384,6 +392,11 @@
 	}
 	.oakd-timeline__branch {
 		display: none;
+	}
+	.oakd-timeline__grid[data-nested] .oakd-timeline__branch {
+		display: flex;
+		width: calc(var(--oakd-leading) / 2);
+		margin-left: min(15%, var(--oakd-leading) * (var(--oakd-timeline-depth) - 1));
 	}
 	.oakd-timeline__label > .button,
 	.oakd-timeline__label .oakd-dropdown-trigger {

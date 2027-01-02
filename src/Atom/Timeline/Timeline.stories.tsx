@@ -24,6 +24,21 @@ import {
 	TimelineTrack,
 } from "./Timeline.types";
 
+function mapTracks(
+	rows: TimelineProps["tracks"],
+	change: (track: TimelineTrack) => TimelineTrack,
+): TimelineProps["tracks"] {
+	return rows.map((row) =>
+		"tracks" in row
+			? { ...row, tracks: mapTracks(row.tracks, change) }
+			: change(row),
+	);
+}
+
+function leafTracks(row: TimelineProps["tracks"][number]): TimelineTrack[] {
+	return "tracks" in row ? row.tracks.flatMap(leafTracks) : [row];
+}
+
 type KeyValue = ColorValue | VectorValue;
 type StoryKeyframe = TimelineKeyframe & { value?: KeyValue };
 
@@ -172,6 +187,8 @@ const meta: Meta<typeof Timeline> = {
 			include: [
 				"duration",
 				"playbackEnd",
+				"showAddButton",
+				"showMenuButton",
 				"time",
 				"zoom",
 				"tracks",
@@ -226,11 +243,7 @@ function Editor({
 		setPlayback(null);
 		update({
 			time: time ?? playback ?? args.time,
-			tracks: args.tracks.map((row) =>
-				"tracks" in row
-					? { ...row, tracks: row.tracks.map(change) }
-					: change(row),
-			),
+			tracks: mapTracks(args.tracks, change),
 		});
 	};
 	const changeValue = (
@@ -278,21 +291,14 @@ function Editor({
 			}}
 			onRowClick={(context, event) => {
 				args.onRowClick?.(context, event);
-				const activate = (item: TimelineTrack) => ({
-					...item,
-					active: item.id === context.row.id,
+				const activate = (
+					row: TimelineProps["tracks"][number],
+				): TimelineProps["tracks"][number] => ({
+					...row,
+					active: row.id === context.row.id,
+					...("tracks" in row ? { tracks: row.tracks.map(activate) } : {}),
 				});
-				update({
-					tracks: args.tracks.map((row) =>
-						"tracks" in row
-							? {
-									...row,
-									active: row.id === context.row.id,
-									tracks: row.tracks.map(activate),
-								}
-							: activate(row),
-					),
-				});
+				update({ tracks: args.tracks.map(activate) });
 			}}
 			actions={
 				<ButtonGroup>
@@ -317,7 +323,7 @@ function Editor({
 				add(track, time);
 			}}
 			renderTrackMenu={(row, time) => {
-				const children = "tracks" in row ? row.tracks : [row];
+				const children = leafTracks(row);
 				return (
 					<ActionList role="menu" divided={false}>
 						{"keyframes" in row && (
@@ -412,6 +418,8 @@ export const Default: Story = {
 		onSelectionChange: fn(),
 		onTimeChange: fn(),
 		onZoomChange: fn(),
+		showAddButton: true,
+		showMenuButton: true,
 		onAddKeyframe: fn(),
 	},
 	render: function Render(args) {
@@ -421,6 +429,7 @@ export const Default: Story = {
 };
 
 export const ContextMenuActions: Story = {
+	args: { showMenuButton: true },
 	play: async ({ canvasElement }) => {
 		const trigger = canvasElement.querySelector<HTMLElement>(
 			'[aria-label^="Track actions:"]',
@@ -467,11 +476,7 @@ export const ContextMenuActions: Story = {
 					),
 				});
 				update({
-					tracks: args.tracks.map((row) =>
-						"tracks" in row
-							? { ...row, tracks: row.tracks.map(removeKeys) }
-							: removeKeys(row),
-					),
+					tracks: mapTracks(args.tracks, removeKeys),
 				});
 			},
 		};
@@ -548,19 +553,25 @@ export const Fill: Story = {
 		pad: true,
 		tracks: [
 			{
-				id: "voice",
-				label: "Voiceover",
-				icon: "Microphone",
+				id: "audio",
+				label: "Audio",
 				tracks: [
-					track("level", "Gain", "Sound", [0, 1, 4, 7, 8]),
-					track("balance", "Pan", "Sliders", [0, 4, 8]),
+					{
+						id: "voice",
+						label: "Voiceover",
+						icon: "Microphone",
+						tracks: [
+							track("level", "Gain", "Sound", [0, 1, 4, 7, 8]),
+							track("balance", "Pan", "Sliders", [0, 4, 8]),
+						],
+					},
+					{
+						id: "ambience",
+						label: "Ambience",
+						icon: "Headphones",
+						tracks: [track("fade", "Fade", "Sliders", [0, 2, 6, 8])],
+					},
 				],
-			},
-			{
-				id: "ambience",
-				label: "Ambience",
-				icon: "Headphones",
-				tracks: [track("fade", "Fade", "Sliders", [0, 2, 6, 8])],
 			},
 		],
 	},
@@ -756,11 +767,7 @@ export const DurationBlocks: Story = {
 						),
 					});
 					update({
-						tracks: args.tracks.map((row) =>
-							"tracks" in row
-								? { ...row, tracks: row.tracks.map(edit) }
-								: edit(row),
-						),
+						tracks: mapTracks(args.tracks, edit),
 					});
 				}}
 				onTimeChange={(time) => update({ time })}

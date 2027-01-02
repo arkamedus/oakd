@@ -1,4 +1,5 @@
 import {
+	TimelineGroup,
 	TimelineKeyframe,
 	TimelineProps,
 	TimelineSelection,
@@ -43,21 +44,28 @@ export function buildTimeline(tracks: TimelineProps["tracks"]) {
 			.concat(Array.from(byTime.values()))
 			.sort((a, b) => a.time - b.time);
 	}
-	const rows = tracks.flatMap((row) => {
-		const group = "tracks" in row ? row : undefined;
-		const children = "tracks" in row ? row.tracks : [row];
-		count += children.length;
-		return [
-			{ row, parent: undefined, markers: markers(row, children) },
-			...(group
-				? children.map((track) => ({
-						row: track,
-						parent: group,
-						markers: markers(track, [track]),
-					}))
-				: []),
-		];
-	});
+	const rows: {
+		row: TimelineTrack | TimelineGroup;
+		ancestors: TimelineGroup[];
+		markers: TimelineSelection[];
+	}[] = [];
+	function visit(
+		row: TimelineTrack | TimelineGroup,
+		ancestors: TimelineGroup[],
+	): TimelineTrack[] {
+		const entry = { row, ancestors, markers: [] as TimelineSelection[] };
+		rows.push(entry);
+		if ("tracks" in row) {
+			const path = [...ancestors, row];
+			const leaves = row.tracks.flatMap((child) => visit(child, path));
+			entry.markers = markers(row, leaves);
+			return leaves;
+		}
+		count++;
+		entry.markers = markers(row, [row]);
+		return [row];
+	}
+	for (const row of tracks) visit(row, []);
 	return { rows, count, end };
 }
 

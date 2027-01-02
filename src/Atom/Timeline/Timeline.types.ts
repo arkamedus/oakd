@@ -16,7 +16,14 @@ export interface TimelineKeyframe {
 	label?: string;
 }
 
-interface TimelineRow {
+interface TimelineRowButtons {
+	/** Opt in to the add button on tracks with an onAddKeyframe handler. A track can override the timeline setting. */
+	showAddButton?: boolean;
+	/** Opt in to the overflow button on rows with a menu. Independent of right-click access. A row can override the timeline setting. */
+	showMenuButton?: boolean;
+}
+
+interface TimelineRow extends TimelineRowButtons {
 	/** Unique across groups and tracks. */
 	id: string;
 	label: string;
@@ -35,13 +42,14 @@ export interface TimelineTrack extends TimelineRow {
 }
 
 export interface TimelineGroup extends TimelineRow {
-	tracks: readonly TimelineTrack[];
+	/** Child tracks and groups in display order. Group markers summarize all descendant tracks. */
+	tracks: readonly (TimelineTrack | TimelineGroup)[];
 }
 
 export interface TimelineSelection {
 	row: TimelineTrack | TimelineGroup;
 	time: number;
-	/** A group marker includes every child keyframe at the same time. */
+	/** A group marker includes every descendant keyframe at the same time. */
 	entries: { track: TimelineTrack; keyframe: TimelineKeyframe }[];
 }
 
@@ -72,10 +80,10 @@ export interface TimelineMenuAction {
 	onSelect: (context: TimelineMenuContext) => void;
 }
 
-export interface TimelineProps extends Omit<
-	CoreContentProps<HTMLDivElement>,
-	"children"
-> {
+export interface TimelineProps
+	extends
+		Omit<CoreContentProps<HTMLDivElement>, "children">,
+		TimelineRowButtons {
 	tracks: readonly (TimelineTrack | TimelineGroup)[];
 	/** Seconds. Later keyframes extend the visible range. */
 	duration: number;
