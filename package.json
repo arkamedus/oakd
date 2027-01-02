@@ -1,6 +1,6 @@
 {
   "name": "oakd",
-  "version": "4.1.7",
+  "version": "4.1.8",
   "main": "build/index.js",
   "module": "build/index.esm.js",
   "exports": {
